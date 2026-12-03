@@ -58,10 +58,10 @@
   --accent-muted: rgba(0, 161, 82, 0.1);
   --accent-glow: 0 0 12px rgba(0, 161, 82, 0.15);
   --accent-glow-strong: 0 0 20px rgba(0, 161, 82, 0.2);
-  --text: #1a1a2e;
-  --text-secondary: #4a4a68;
+  --text: #2d2d44;
+  --text-secondary: #5a5a78;
   --text-muted: #8888a0;
-  --text-heading: #0d0d1a;
+  --text-heading: #1a1a2e;
   --border: rgba(0, 0, 0, 0.08);
   --border-hover: rgba(0, 0, 0, 0.15);
   --shadow: rgba(0, 0, 0, 0.08);
@@ -284,7 +284,7 @@ a:hover { color: var(--accent); opacity: 0.85; }
   background: transparent;
   border-bottom: 1px solid var(--border);
   font-weight: 600;
-  color: var(--text);
+  color: var(--accent);
   padding: 0.85rem 1.15rem;
   font-size: 0.88rem;
 }
@@ -332,7 +332,7 @@ a:hover { color: var(--accent); opacity: 0.85; }
 .stat-card:hover .stat-icon { opacity: 0.4; }
 .stat-card .stat-value {
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-heading);
   line-height: 1;
   margin-bottom: 6px;
@@ -354,8 +354,8 @@ a:hover { color: var(--accent); opacity: 0.85; }
   border: none;
   color: #fff;
 }
-.caixa-card small { opacity: 0.85; font-size: 0.78rem; }
-.caixa-card h5 { font-size: 1.3rem; font-weight: 800; margin: 0.4rem 0 0; }
+.caixa-card small { opacity: 0.9; font-size: 0.8rem; font-weight: 500; letter-spacing: 0.5px; }
+.caixa-card h5 { font-size: 1.3rem; font-weight: 700; margin: 0.4rem 0 0; }
 .caixa-card.abertura {
   background: linear-gradient(135deg, #37474f, #263238);
 }
@@ -403,7 +403,9 @@ a:hover { color: var(--accent); opacity: 0.85; }
 .table-hover tbody tr:hover td { color: var(--text-heading); }
 .table-responsive { border-radius: var(--radius); }
 .table-success { --bs-table-bg: var(--success-bg); --bs-table-hover-bg: var(--success-bg); color: var(--text); }
+.table-success td { color: var(--success) !important; font-weight: 500; }
 .table-danger { --bs-table-bg: var(--danger-bg); --bs-table-hover-bg: var(--danger-bg); color: var(--text); }
+.table-danger td { color: var(--danger) !important; font-weight: 500; }
 .table-warning { --bs-table-bg: var(--warning-bg); --bs-table-hover-bg: var(--warning-bg); color: var(--text); }
 
 /* ── Forms ── */
@@ -562,7 +564,7 @@ a:hover { color: var(--accent); opacity: 0.85; }
 
 /* ── Headings ── */
 h4, h5 {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-heading);
   margin-bottom: 0;
   letter-spacing: -0.3px;
@@ -726,7 +728,7 @@ hr { border-color: var(--border); opacity: 0.3; }
 .fin-mini-card .fin-icon.danger { background: var(--accent-muted); color: var(--accent); }
 .fin-mini-card h3 {
   font-size: 1.4rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-heading);
   margin-bottom: 2px;
 }
