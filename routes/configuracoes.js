@@ -2,21 +2,16 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 
-function adminOnly(req, res, next) {
-  if (req.session.user.papel !== 'admin') return res.redirect('/dashboard');
-  next();
-}
-
-router.get('/', adminOnly, async (req, res) => {
+router.get('/', async (req, res) => {
   const { rows: usuarios } = await pool.query('SELECT id, nome, email, papel, ativo, criado_em FROM usuarios ORDER BY nome');
   res.render('configuracoes/index', { usuarios });
 });
 
-router.get('/usuarios/novo', adminOnly, (req, res) => {
+router.get('/usuarios/novo', (req, res) => {
   res.render('configuracoes/usuario-form', { usuario: null, error: null });
 });
 
-router.post('/usuarios', adminOnly, async (req, res) => {
+router.post('/usuarios', async (req, res) => {
   const { nome, email, senha, papel } = req.body;
   try {
     const hash = await bcrypt.hash(senha, 10);
@@ -28,13 +23,13 @@ router.post('/usuarios', adminOnly, async (req, res) => {
   }
 });
 
-router.get('/usuarios/:id/editar', adminOnly, async (req, res) => {
+router.get('/usuarios/:id/editar', async (req, res) => {
   const { rows: [usuario] } = await pool.query('SELECT * FROM usuarios WHERE id=$1', [req.params.id]);
   if (!usuario) return res.redirect('/configuracoes');
   res.render('configuracoes/usuario-form', { usuario, error: null });
 });
 
-router.post('/usuarios/:id', adminOnly, async (req, res) => {
+router.post('/usuarios/:id', async (req, res) => {
   const { nome, email, papel, ativo, senha } = req.body;
   if (senha) {
     const hash = await bcrypt.hash(senha, 10);

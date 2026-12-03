@@ -2,14 +2,39 @@ require('dotenv').config();
 const express = require('express');
 const session = require('express-session');
 const PgSession = require('connect-pg-simple')(session);
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const path = require('path');
 const pool = require('./db');
 
 const app = express();
 
+app.set('trust proxy', 1);
+
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Muitas tentativas de login. Tente novamente em 15 minutos.',
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const generalLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+app.use(generalLimiter);
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -97,18 +122,34 @@ app.get('/os/:id/pdf', async (req, res) => {
 });
 
 const authMiddleware = require('./middlewares/auth');
+const { adminOnly, adminOrTecnico } = require('./middlewares/auth');
+
+// Backup do banco - só admin
+app.get('/backup', authMiddleware, adminOnly, async (req, res) => {
+  try {
+    const tables = ['usuarios','clientes','produtos','ordens_servico','os_pecas','vendas','venda_itens','contas','compras','compra_itens','custos_fixos','caixa','movimentacoes_caixa','agendamentos'];
+    const backup = {};
+    for (const t of tables) {
+      try { const { rows } = await pool.query(`SELECT * FROM ${t}`); backup[t] = rows; } catch(e) { backup[t] = []; }
+    }
+    backup._meta = { gerado_em: new Date().toISOString(), versao: '1.0' };
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename=backup_ferreiras_${new Date().toISOString().slice(0,10)}.json`);
+    res.send(JSON.stringify(backup, null, 2));
+  } catch(err) { console.error(err); res.status(500).send('Erro ao gerar backup'); }
+});
 
 app.use('/', require('./routes/auth'));
 app.use('/dashboard', authMiddleware, require('./routes/dashboard'));
 app.use('/clientes', authMiddleware, require('./routes/clientes'));
-app.use('/ordens', authMiddleware, require('./routes/ordens'));
-app.use('/estoque', authMiddleware, require('./routes/estoque'));
-app.use('/caixa', authMiddleware, require('./routes/caixa'));
-app.use('/financeiro', authMiddleware, require('./routes/financeiro'));
+app.use('/ordens', authMiddleware, adminOrTecnico, require('./routes/ordens'));
+app.use('/estoque', authMiddleware, adminOrTecnico, require('./routes/estoque'));
+app.use('/caixa', authMiddleware, adminOnly, require('./routes/caixa'));
+app.use('/financeiro', authMiddleware, adminOnly, require('./routes/financeiro'));
 app.use('/pdv', authMiddleware, require('./routes/pdv'));
 app.use('/vendas', authMiddleware, require('./routes/vendas'));
-app.use('/configuracoes', authMiddleware, require('./routes/configuracoes'));
-app.use('/precos', authMiddleware, require('./routes/precos'));
+app.use('/configuracoes', authMiddleware, adminOnly, require('./routes/configuracoes'));
+app.use('/precos', authMiddleware, adminOnly, require('./routes/precos'));
 app.use('/agenda', authMiddleware, require('./routes/agenda'));
 
 const PORT = process.env.PORT || 5000;

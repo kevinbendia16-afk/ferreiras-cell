@@ -27,6 +27,7 @@
       <h3>Ferreira's Cell</h3>
       <span>Sistema de Gestão</span>
     </div>
+    <% if (typeof msg !== 'undefined' && msg === 'sessao_expirada') { %><div class="alert alert-warning mb-3"><i class="bi bi-clock-history me-2"></i>Sessão expirada por inatividade. Faça login novamente.</div><% } %>
     <% if (error) { %><div class="alert alert-danger mb-3"><i class="bi bi-exclamation-circle me-2"></i><%= error %></div><% } %>
     <form method="POST" action="/login">
       <div class="mb-3">
