@@ -29,6 +29,11 @@
     <% const num = os.cliente_telefone.replace(/\D/g,''); const wn = num.length <= 11 ? '55'+num : num; %>
     <a href="https://wa.me/<%= wn %>" target="_blank" class="btn btn-sm btn-success"><i class="bi bi-whatsapp"></i></a>
     <% } %>
+    <a href="/ordens/<%= os.id %>/pdf" target="_blank" class="btn btn-sm btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+    <% if (os.cliente_telefone) { %>
+    <% const wn2 = os.cliente_telefone.replace(/\D/g,''); const wnum2 = wn2.length <= 11 ? '55'+wn2 : wn2; %>
+    <a href="https://wa.me/<%= wnum2 %>?text=<%= encodeURIComponent('Olá! Segue o comprovante da sua OS ' + os.numero + ' na Ferreira\'s Cell:\nhttps://ferreiras-cell.onrender.com/os/' + os.id + '/pdf') %>" target="_blank" class="btn btn-sm btn-success"><i class="bi bi-whatsapp"></i> Enviar OS</a>
+    <% } %>
     <a href="/ordens/<%= os.id %>/editar" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Editar</a>
     <a href="/ordens" class="btn btn-outline-secondary btn-sm">Voltar</a>
   </div>

@@ -186,4 +186,137 @@ router.post('/:id/pecas/:pecaId/remover', async (req, res) => {
   res.redirect(`/ordens/${req.params.id}`);
 });
 
+router.get('/:id/pdf', async (req, res) => {
+  const PDFDocument = require('pdfkit');
+  const { rows: [os] } = await pool.query(`SELECT os.*, c.nome as cliente_nome, c.telefone as cliente_telefone, c.email as cliente_email, c.cpf as cliente_cpf, c.endereco as cliente_endereco, u.nome as tecnico_nome
+    FROM ordens_servico os LEFT JOIN clientes c ON os.cliente_id=c.id LEFT JOIN usuarios u ON os.tecnico_id=u.id WHERE os.id=$1`, [req.params.id]);
+  if (!os) return res.redirect('/ordens');
+  const { rows: pecas } = await pool.query(`SELECT op.*, p.nome as produto_nome FROM os_pecas op JOIN produtos p ON op.produto_id=p.id WHERE op.ordem_id=$1`, [req.params.id]);
+
+  const doc = new PDFDocument({ size: 'A4', margin: 40 });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename=OS_${os.numero}.pdf`);
+  doc.pipe(res);
+
+  const green = '#00e676';
+  const dark = '#1a1a2e';
+
+  // Header
+  doc.rect(0, 0, 595, 80).fill(dark);
+  doc.fontSize(22).fill('#ffffff').text("Ferreira's Cell", 40, 20);
+  doc.fontSize(10).fill('#aaaaaa').text('Assistência Técnica em Celulares', 40, 48);
+  doc.fontSize(14).fill(green).text(os.numero, 400, 25, { align: 'right', width: 155 });
+  const statusLabel = { aberta: 'Aberta', aguardando_peca: 'Ag. Peça', em_reparo: 'Em Reparo', pronto: 'Pronto', entregue: 'Entregue', cancelada: 'Cancelada' };
+  doc.fontSize(10).fill('#ffffff').text(statusLabel[os.status] || os.status, 400, 50, { align: 'right', width: 155 });
+
+  let y = 100;
+
+  // Cliente
+  doc.rect(40, y, 515, 20).fill('#f0f0f0');
+  doc.fontSize(11).fill(dark).text('DADOS DO CLIENTE', 50, y + 5);
+  y += 28;
+  doc.fontSize(10).fill('#333333');
+  doc.text(`Nome: ${os.cliente_nome || '-'}`, 50, y);
+  if (os.cliente_telefone) doc.text(`Telefone: ${os.cliente_telefone}`, 300, y);
+  y += 16;
+  if (os.cliente_cpf) { doc.text(`CPF: ${os.cliente_cpf}`, 50, y); y += 16; }
+  if (os.cliente_email) { doc.text(`Email: ${os.cliente_email}`, 50, y); y += 16; }
+  if (os.cliente_endereco) { doc.text(`Endereço: ${os.cliente_endereco}`, 50, y); y += 16; }
+
+  y += 10;
+
+  // Aparelho
+  doc.rect(40, y, 515, 20).fill('#f0f0f0');
+  doc.fontSize(11).fill(dark).text('APARELHO', 50, y + 5);
+  y += 28;
+  doc.fontSize(10).fill('#333333');
+  doc.text(`Marca/Modelo: ${os.aparelho_marca} ${os.aparelho_modelo}`, 50, y);
+  if (os.imei) doc.text(`IMEI: ${os.imei}`, 350, y);
+  y += 16;
+  doc.text(`Defeito: ${os.defeito_relatado || '-'}`, 50, y, { width: 500 });
+  y += doc.heightOfString(os.defeito_relatado || '-', { width: 500 }) + 4;
+  if (os.diagnostico) { doc.text(`Diagnóstico: ${os.diagnostico}`, 50, y, { width: 500 }); y += doc.heightOfString(os.diagnostico, { width: 500 }) + 4; }
+  if (os.solucao) { doc.text(`Solução: ${os.solucao}`, 50, y, { width: 500 }); y += doc.heightOfString(os.solucao, { width: 500 }) + 4; }
+  if (os.tecnico_nome) { doc.text(`Técnico: ${os.tecnico_nome}`, 50, y); y += 16; }
+
+  y += 10;
+
+  // Datas
+  doc.rect(40, y, 515, 20).fill('#f0f0f0');
+  doc.fontSize(11).fill(dark).text('DATAS', 50, y + 5);
+  y += 28;
+  doc.fontSize(10).fill('#333333');
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-';
+  doc.text(`Entrada: ${fmtDate(os.criado_em)}`, 50, y);
+  doc.text(`Previsão: ${fmtDate(os.data_previsao)}`, 200, y);
+  if (os.data_conclusao) doc.text(`Conclusão: ${fmtDate(os.data_conclusao)}`, 370, y);
+  y += 16;
+  if (os.data_entrega) { doc.text(`Entrega: ${fmtDate(os.data_entrega)}`, 50, y); y += 16; }
+
+  y += 10;
+
+  // Peças
+  if (pecas.length) {
+    doc.rect(40, y, 515, 20).fill('#f0f0f0');
+    doc.fontSize(11).fill(dark).text('PEÇAS / PRODUTOS', 50, y + 5);
+    y += 25;
+    doc.fontSize(9).fill('#666666');
+    doc.text('Item', 50, y); doc.text('Qtd', 300, y); doc.text('Unit.', 350, y); doc.text('Subtotal', 440, y, { align: 'right', width: 100 });
+    y += 14;
+    doc.moveTo(50, y).lineTo(540, y).stroke('#cccccc');
+    y += 4;
+    doc.fill('#333333');
+    pecas.forEach(p => {
+      doc.text(p.produto_nome, 50, y, { width: 240 });
+      doc.text(String(p.quantidade), 300, y);
+      doc.text(`R$ ${Number(p.preco_unitario).toFixed(2)}`, 350, y);
+      doc.text(`R$ ${Number(p.subtotal).toFixed(2)}`, 440, y, { align: 'right', width: 100 });
+      y += 16;
+    });
+    y += 6;
+  }
+
+  // Valores
+  doc.rect(40, y, 515, 20).fill(dark);
+  doc.fontSize(11).fill('#ffffff').text('VALORES', 50, y + 5);
+  y += 28;
+  doc.fontSize(11).fill('#333333');
+  const servico = Number(os.valor_servico || 0);
+  const pecasTotal = Number(os.valor_pecas || 0);
+  const total = Number(os.valor_total || 0);
+  const sinal = Number(os.valor_sinal || 0);
+  const restante = total - sinal;
+
+  doc.text('Mão de Obra:', 50, y); doc.text(`R$ ${servico.toFixed(2)}`, 440, y, { align: 'right', width: 100 }); y += 18;
+  doc.text('Peças:', 50, y); doc.text(`R$ ${pecasTotal.toFixed(2)}`, 440, y, { align: 'right', width: 100 }); y += 18;
+  doc.moveTo(50, y).lineTo(540, y).stroke('#cccccc'); y += 6;
+  doc.fontSize(13).font('Helvetica-Bold').fill(dark);
+  doc.text('TOTAL:', 50, y); doc.text(`R$ ${total.toFixed(2)}`, 440, y, { align: 'right', width: 100 }); y += 20;
+  doc.fontSize(10).font('Helvetica').fill('#333333');
+  if (sinal > 0) {
+    doc.text(`Sinal pago: R$ ${sinal.toFixed(2)}`, 50, y); y += 16;
+    doc.fontSize(12).font('Helvetica-Bold').fill(green);
+    doc.text(`Restante: R$ ${restante.toFixed(2)}`, 50, y); y += 20;
+    doc.font('Helvetica');
+  }
+  if (os.forma_pagamento) { doc.fontSize(10).fill('#333333').text(`Forma de pagamento: ${os.forma_pagamento}`, 50, y); y += 16; }
+
+  y += 10;
+  if (os.observacoes) {
+    doc.rect(40, y, 515, 20).fill('#f0f0f0');
+    doc.fontSize(11).fill(dark).text('OBSERVAÇÕES', 50, y + 5);
+    y += 28;
+    doc.fontSize(10).fill('#333333').text(os.observacoes, 50, y, { width: 500 });
+    y += doc.heightOfString(os.observacoes, { width: 500 }) + 10;
+  }
+
+  // Footer
+  const footerY = 780;
+  doc.moveTo(40, footerY).lineTo(555, footerY).stroke('#cccccc');
+  doc.fontSize(8).fill('#999999').text("Ferreira's Cell - Assistência Técnica", 40, footerY + 8);
+  doc.text(`Documento gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}`, 300, footerY + 8, { align: 'right', width: 255 });
+
+  doc.end();
+});
+
 module.exports = router;
