@@ -16,6 +16,64 @@ router.get('/', async (req, res) => {
   res.render('estoque/index', { produtos, categorias, categoria, busca });
 });
 
+router.get('/reposicao', async (req, res) => {
+  const { rows: produtos } = await pool.query(`SELECT p.*, cp.nome as categoria_nome FROM produtos p
+    LEFT JOIN categorias_produto cp ON p.categoria_id=cp.id
+    WHERE p.estoque_atual < p.estoque_minimo ORDER BY (p.estoque_minimo - p.estoque_atual) DESC, cp.nome, p.nome`);
+  res.render('estoque/reposicao', { produtos });
+});
+
+router.get('/reposicao/pdf', async (req, res) => {
+  const PDFDocument = require('pdfkit');
+  const { rows: produtos } = await pool.query(`SELECT p.*, cp.nome as categoria_nome FROM produtos p
+    LEFT JOIN categorias_produto cp ON p.categoria_id=cp.id
+    WHERE p.estoque_atual < p.estoque_minimo ORDER BY cp.nome, p.nome`);
+
+  const doc = new PDFDocument({ size: 'A4', margin: 40 });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename=reposicao_estoque_${new Date().toISOString().slice(0,10)}.pdf`);
+  doc.pipe(res);
+
+  const dark = '#1a1a2e', green = '#00e676';
+  doc.rect(0,0,595,70).fill(dark);
+  doc.fontSize(20).fill('#ffffff').text("Ferreira's Cell",40,18);
+  doc.fontSize(10).fill('#aaaaaa').text('Relatório de Reposição de Estoque',40,42);
+  doc.fontSize(9).fill(green).text(new Date().toLocaleDateString('pt-BR'),400,25,{align:'right',width:155});
+
+  let y = 90;
+  doc.rect(40,y,515,22).fill('#f0f0f0');
+  doc.fontSize(9).fill('#333').font('Helvetica-Bold');
+  doc.text('PRODUTO',50,y+6,{width:180}); doc.text('CATEGORIA',235,y+6,{width:100}); doc.text('ATUAL',340,y+6,{width:50,align:'center'}); doc.text('MÍNIMO',395,y+6,{width:50,align:'center'}); doc.text('REPOR',450,y+6,{width:50,align:'center'}); doc.text('CUSTO EST.',505,y+6,{width:50,align:'right'});
+  y += 26;
+  doc.font('Helvetica');
+
+  let totalCusto = 0;
+  produtos.forEach(p => {
+    if (y > 760) { doc.addPage(); y = 40; }
+    const repor = p.estoque_minimo - p.estoque_atual;
+    const custo = repor * Number(p.preco_custo || 0);
+    totalCusto += custo;
+    doc.fontSize(9).fill('#333');
+    doc.text(p.nome,50,y,{width:180}); doc.text(p.categoria_nome||'-',235,y,{width:100}); doc.text(String(p.estoque_atual),340,y,{width:50,align:'center'}); doc.text(String(p.estoque_minimo),395,y,{width:50,align:'center'});
+    doc.fill('#d32f2f').font('Helvetica-Bold').text(String(repor),450,y,{width:50,align:'center'});
+    doc.fill('#333').font('Helvetica').text(`R$ ${custo.toFixed(2)}`,490,y,{width:65,align:'right'});
+    y += 18;
+    doc.moveTo(50,y-2).lineTo(555,y-2).stroke('#eee');
+  });
+
+  y += 10;
+  doc.rect(40,y,515,25).fill(dark);
+  doc.fontSize(11).fill('#fff').font('Helvetica-Bold');
+  doc.text(`${produtos.length} itens para repor`,50,y+6);
+  doc.text(`Custo estimado: R$ ${totalCusto.toFixed(2)}`,300,y+6,{align:'right',width:255});
+
+  if (!produtos.length) {
+    doc.fontSize(14).fill('#333').font('Helvetica').text('Nenhum produto abaixo do estoque mínimo!',50,120,{align:'center',width:500});
+  }
+
+  doc.end();
+});
+
 router.get('/novo', async (req, res) => {
   const { rows: categorias } = await pool.query('SELECT * FROM categorias_produto ORDER BY tipo, nome');
   res.render('estoque/form', { produto: null, categorias, error: null });

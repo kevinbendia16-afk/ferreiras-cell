@@ -1,0 +1,54 @@
+<%- include('../partials/header', { pageTitle: 'Reposição de Estoque' }) %>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4><i class="bi bi-exclamation-triangle text-warning"></i> Reposição de Estoque</h4>
+  <div>
+    <a href="/estoque/reposicao/pdf" target="_blank" class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf"></i> Gerar PDF</a>
+    <a href="/estoque" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+  </div>
+</div>
+<% if (!produtos.length) { %>
+  <div class="card"><div class="card-body text-center"><p class="text-muted mb-0"><i class="bi bi-check-circle text-success" style="font-size:2rem;"></i><br>Todos os produtos estão acima do estoque mínimo!</p></div></div>
+<% } else { %>
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="stat-card red animate-in">
+      <i class="bi bi-exclamation-circle stat-icon"></i>
+      <div class="stat-value"><%= produtos.length %></div>
+      <div class="stat-label">Itens para repor</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card orange animate-in animate-in-delay-1">
+      <i class="bi bi-box-seam stat-icon"></i>
+      <div class="stat-value"><%= produtos.reduce((s,p) => s + (p.estoque_minimo - p.estoque_atual), 0) %></div>
+      <div class="stat-label">Unidades necessárias</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card blue animate-in animate-in-delay-2">
+      <i class="bi bi-currency-dollar stat-icon"></i>
+      <div class="stat-value">R$ <%= produtos.reduce((s,p) => s + (p.estoque_minimo - p.estoque_atual) * Number(p.preco_custo||0), 0).toFixed(2) %></div>
+      <div class="stat-label">Custo estimado</div>
+    </div>
+  </div>
+</div>
+<div class="table-responsive">
+  <table class="table table-hover table-sm">
+    <thead><tr><th>Produto</th><th>Categoria</th><th>Atual</th><th>Mínimo</th><th>Repor</th><th>Custo Unit.</th><th>Custo Total</th></tr></thead>
+    <tbody>
+      <% produtos.forEach(p => { const repor = p.estoque_minimo - p.estoque_atual; %>
+      <tr>
+        <td><strong><%= p.nome %></strong></td>
+        <td><small><%= p.categoria_nome || '-' %></small></td>
+        <td><span class="text-danger fw-bold"><%= p.estoque_atual %></span></td>
+        <td><%= p.estoque_minimo %></td>
+        <td><span class="badge bg-danger"><%= repor %></span></td>
+        <td>R$ <%= Number(p.preco_custo||0).toFixed(2) %></td>
+        <td><strong>R$ <%= (repor * Number(p.preco_custo||0)).toFixed(2) %></strong></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('../partials/footer') %>
