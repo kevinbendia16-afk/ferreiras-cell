@@ -36,12 +36,15 @@
         <hr>
         <div class="mb-2">
           <label class="form-label">Cliente (opcional)</label>
-          <select id="clienteVenda" class="form-select">
-            <option value="">Sem cliente</option>
-            <% clientes.forEach(c => { %>
-            <option value="<%= c.id %>"><%= c.nome %></option>
-            <% }) %>
-          </select>
+          <div class="position-relative">
+            <input type="text" id="buscaCliente" class="form-control" placeholder="Buscar cliente ou deixar vazio..." autocomplete="off">
+            <input type="hidden" id="clienteVenda" value="">
+            <div id="clienteSelecionado" class="d-none mt-1 p-2 rounded d-flex align-items-center justify-content-between" style="background:var(--accent-muted);font-size:0.85rem;">
+              <span id="clienteNome" style="color:var(--accent);font-weight:600;"></span>
+              <button type="button" class="btn btn-sm p-0" onclick="limparCliente()" style="color:var(--danger);font-size:1rem;" title="Remover"><i class="bi bi-x-circle"></i></button>
+            </div>
+            <div id="listaClientes" class="position-absolute w-100 d-none" style="z-index:10;max-height:200px;overflow-y:auto;background:var(--bg-card-solid);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 8px 24px var(--shadow-lg);"></div>
+          </div>
         </div>
         <div class="mb-2">
           <label class="form-label">Pagamento</label>
@@ -97,6 +100,40 @@ function renderCarrinho() {
 
 function updateQtd(i, v) { carrinho[i].quantidade = Number(v); renderCarrinho(); }
 function removeItem(i) { carrinho.splice(i, 1); renderCarrinho(); }
+
+const clientesData = [<% clientes.forEach((c, i) => { %>{id:<%= c.id %>,nome:"<%= c.nome.replace(/"/g, '\\"') %>"},<% }) %>];
+
+document.getElementById('buscaCliente').addEventListener('input', function() {
+  const q = this.value.toLowerCase().trim();
+  const lista = document.getElementById('listaClientes');
+  if (!q) { lista.classList.add('d-none'); return; }
+  const filtrados = clientesData.filter(c => c.nome.toLowerCase().includes(q)).slice(0, 8);
+  if (!filtrados.length) { lista.innerHTML = '<div style="padding:0.5rem 0.8rem;color:var(--text-muted);font-size:0.84rem;">Nenhum cliente encontrado</div>'; lista.classList.remove('d-none'); return; }
+  lista.innerHTML = filtrados.map(c => '<div class="cliente-item" data-id="'+c.id+'" data-nome="'+c.nome+'" style="padding:0.5rem 0.8rem;cursor:pointer;font-size:0.84rem;color:var(--text);transition:background 0.2s;">'+c.nome+'</div>').join('');
+  lista.classList.remove('d-none');
+  lista.querySelectorAll('.cliente-item').forEach(el => {
+    el.addEventListener('mouseenter', () => el.style.background = 'var(--accent-muted)');
+    el.addEventListener('mouseleave', () => el.style.background = '');
+    el.addEventListener('click', () => selecionarCliente(el.dataset.id, el.dataset.nome));
+  });
+});
+
+document.getElementById('buscaCliente').addEventListener('blur', () => setTimeout(() => document.getElementById('listaClientes').classList.add('d-none'), 200));
+
+function selecionarCliente(id, nome) {
+  document.getElementById('clienteVenda').value = id;
+  document.getElementById('buscaCliente').classList.add('d-none');
+  document.getElementById('clienteNome').textContent = nome;
+  document.getElementById('clienteSelecionado').classList.remove('d-none');
+  document.getElementById('listaClientes').classList.add('d-none');
+}
+
+function limparCliente() {
+  document.getElementById('clienteVenda').value = '';
+  document.getElementById('buscaCliente').value = '';
+  document.getElementById('buscaCliente').classList.remove('d-none');
+  document.getElementById('clienteSelecionado').classList.add('d-none');
+}
 
 document.getElementById('btnFinalizar').addEventListener('click', async function() {
   if (!carrinho.length) return;
