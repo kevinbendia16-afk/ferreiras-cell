@@ -351,24 +351,16 @@ a:hover { color: var(--accent); opacity: 0.85; }
   border-radius: var(--radius);
   padding: 1.2rem;
   text-align: center;
-  border: none;
-  color: #fff;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
 }
-.caixa-card small { opacity: 1; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.5px; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
-.caixa-card h5 { font-size: 1.4rem; font-weight: 700; margin: 0.4rem 0 0; text-shadow: 0 1px 3px rgba(0,0,0,0.2); }
-.caixa-card.abertura {
-  background: linear-gradient(135deg, #546e7a, #455a64);
-}
-.caixa-card.entradas {
-  background: linear-gradient(135deg, #2e7d32, #1b5e20);
-}
-.caixa-card.saidas {
-  background: linear-gradient(135deg, #e53935, #c62828);
-}
-.caixa-card.saldo {
-  background: linear-gradient(135deg, #1e88e5, #1565c0);
-}
+.caixa-card small { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; }
+.caixa-card h5 { font-size: 1.4rem; font-weight: 700; margin: 0.5rem 0 0; }
+.caixa-card.abertura h5 { color: var(--text-heading); }
+.caixa-card.entradas h5 { color: var(--success); }
+.caixa-card.saidas h5 { color: var(--danger); }
+.caixa-card.saldo h5 { color: var(--accent); }
 
 /* ── Tables ── */
 .table {
