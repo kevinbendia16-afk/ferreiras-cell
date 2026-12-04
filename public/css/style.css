@@ -690,6 +690,7 @@ h4 i, h5 i { color: var(--accent); margin-right: 8px; }
 .text-warning { color: var(--warning) !important; }
 hr { border-color: var(--border); opacity: 0.3; }
 .container-fluid { padding: 1.5rem; }
+#spa-content { transition: opacity 0.15s ease, transform 0.15s ease; }
 
 /* ── Fin mini cards ── */
 .fin-mini-card {
