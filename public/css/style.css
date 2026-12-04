@@ -778,10 +778,106 @@ hr { border-color: var(--border); opacity: 0.3; }
 
 /* ── Responsive ── */
 @media (max-width: 768px) {
-  .stat-card .stat-value { font-size: 1.3rem; }
-  .container-fluid { padding: 1rem; }
+  .container-fluid { padding: 0.75rem; }
+
+  /* Navbar mobile */
+  .navbar { padding: 0.4rem 0.75rem; }
+  .navbar-brand { font-size: 0.95rem; gap: 6px; }
+  .navbar-brand svg { width: 24px; height: 24px; }
+  .nav-link { font-size: 0.8rem; padding: 0.6rem 0.75rem !important; }
+  .nav-link i { display: none; }
+  .navbar-collapse {
+    background: var(--bg-card-solid);
+    border-radius: var(--radius);
+    padding: 0.5rem;
+    margin-top: 0.5rem;
+    border: 1px solid var(--border);
+  }
+  .user-avatar { width: 26px; height: 26px; font-size: 0.6rem; }
+
+  /* Stat cards mobile */
+  .stat-card { padding: 0.9rem 0.8rem; }
+  .stat-card .stat-value { font-size: 1.1rem; }
+  .stat-card .stat-label { font-size: 0.65rem; }
+  .stat-card .stat-icon { font-size: 1.4rem; right: 10px; top: 10px; }
+
+  /* Caixa cards mobile */
+  .caixa-card { padding: 0.8rem 0.5rem; }
+  .caixa-card small { font-size: 0.65rem; }
+  .caixa-card h5 { font-size: 1.1rem; }
+
+  /* Headings + page header */
+  h4 { font-size: 1rem; }
+  h5 { font-size: 0.9rem; }
   .page-header { flex-wrap: wrap; gap: 0.5rem; }
-  .greeting { font-size: 1.1rem; }
+  .greeting { font-size: 1rem; }
+  .greeting-sub { font-size: 0.75rem; }
+
+  /* Quick actions */
   .quick-actions { gap: 6px; }
-  .quick-action-btn { font-size: 0.75rem; padding: 0.4rem 0.8rem; }
+  .quick-action-btn { font-size: 0.72rem; padding: 0.35rem 0.7rem; }
+
+  /* Buttons */
+  .btn { font-size: 0.78rem; padding: 0.4rem 0.7rem; }
+  .btn-sm { font-size: 0.7rem; padding: 0.3rem 0.5rem; }
+  .d-flex.justify-content-between { flex-wrap: wrap; gap: 0.5rem; }
+
+  /* Tables - horizontal scroll */
+  .table { font-size: 0.75rem; }
+  .table th { font-size: 0.65rem; padding: 0.5rem 0.5rem; white-space: nowrap; }
+  .table td { padding: 0.45rem 0.5rem; }
+  .table-responsive { margin: 0 -0.75rem; padding: 0 0.75rem; }
+
+  /* Forms */
+  .form-control, .form-select { font-size: 0.82rem; padding: 0.5rem 0.7rem; }
+  .form-label { font-size: 0.7rem; }
+  .row.g-2 > [class*="col-md"] { flex: 0 0 100%; max-width: 100%; }
+  .row.g-3 > [class*="col-md"] { flex: 0 0 100%; max-width: 100%; }
+
+  /* Cards */
+  .card { border-radius: var(--radius-sm); }
+  .card-header { font-size: 0.82rem; padding: 0.7rem 0.9rem; }
+  .card-body { padding: 0.75rem; }
+
+  /* Fin mini cards */
+  .fin-mini-card { padding: 1rem 0.5rem; }
+  .fin-mini-card h3 { font-size: 1.1rem; }
+  .fin-mini-card .fin-icon { width: 36px; height: 36px; font-size: 1rem; }
+
+  /* Login */
+  .login-card { padding: 1.5rem 1.2rem; margin: 1rem; }
+  .login-logo h3 { font-size: 1.2rem; }
+
+  /* Modals */
+  .modal-dialog { margin: 0.5rem; }
+
+  /* Empty state */
+  .empty-state { padding: 1.5rem 0.5rem; }
+  .empty-state i { font-size: 2rem; }
+
+  /* Input groups in tables (estoque entrada) */
+  .input-group-sm { width: 100px !important; }
+
+  /* Action button groups - stack on mobile */
+  td .btn + .btn, td .btn + a, td a + .btn, td a + a, td form + a, td form + .btn {
+    margin-top: 4px;
+  }
+  td .d-inline { display: block !important; }
+
+  /* Badges */
+  .badge { font-size: 0.62rem; padding: 0.3em 0.6em; }
+}
+
+/* Extra small screens */
+@media (max-width: 480px) {
+  .container-fluid { padding: 0.5rem; }
+  h4 { font-size: 0.9rem; }
+  .stat-card .stat-value { font-size: 1rem; }
+  .table { font-size: 0.7rem; }
+  .table th { font-size: 0.6rem; padding: 0.4rem; }
+  .table td { padding: 0.35rem 0.4rem; }
+  .btn { font-size: 0.72rem; }
+  .navbar-brand { font-size: 0.85rem; }
+  .caixa-card h5 { font-size: 0.95rem; }
+  .fin-mini-card h3 { font-size: 0.95rem; }
 }
