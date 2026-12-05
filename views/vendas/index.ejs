@@ -1,40 +1,194 @@
 <%- include('../partials/header', { pageTitle: 'Vendas' }) %>
-<div class="page-header">
-  <h4><i class="bi bi-receipt-cutoff"></i> Histórico de Vendas</h4>
-  <a href="/pdv" class="btn btn-success btn-sm"><i class="bi bi-cart-plus"></i> Nova Venda (PDV)</a>
-</div>
+<%
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const ontem = new Date(hoje); ontem.setDate(ontem.getDate()-1);
+  const diasSemana = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 
-<div class="card">
-  <div class="table-responsive">
-    <table class="table table-hover mb-0">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Data</th>
-          <th>Cliente</th>
-          <th>Itens</th>
-          <th>Pagamento</th>
-          <th>Vendedor</th>
-          <th>Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% vendas.forEach(v => { %>
-        <tr onclick="location.href='/vendas/<%= v.id %>'" style="cursor:pointer">
-          <td><span class="text-success fw-bold">#<%= v.id %></span></td>
-          <td class="text-muted"><%= new Date(v.criado_em).toLocaleDateString('pt-BR') %> <%= new Date(v.criado_em).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'}) %></td>
-          <td><%= v.cliente_nome || 'Consumidor' %></td>
-          <td class="text-muted" style="max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><%= v.itens_desc || '-' %></td>
-          <td><span class="badge bg-<%= v.forma_pagamento==='Pix'?'success':v.forma_pagamento==='Dinheiro'?'warning':'info' %>"><%= v.forma_pagamento %></span></td>
-          <td><%= v.vendedor_nome || '-' %></td>
-          <td class="fw-bold">R$ <%= Number(v.valor_total).toFixed(2) %></td>
-        </tr>
-        <% }) %>
-        <% if (!vendas.length) { %>
-        <tr><td colspan="7" class="text-center text-muted py-4">Nenhuma venda registrada</td></tr>
-        <% } %>
-      </tbody>
-    </table>
+  // Group by day
+  const porDia = {};
+  vendas.forEach(v => {
+    const d = new Date(v.criado_em);
+    const key = d.toISOString().slice(0,10);
+    if (!porDia[key]) porDia[key] = { vendas: [], total: 0 };
+    porDia[key].vendas.push(v);
+    porDia[key].total += Number(v.valor_total);
+  });
+  const dias = Object.keys(porDia).sort((a,b) => b.localeCompare(a));
+
+  function labelDia(key) {
+    const d = new Date(key + 'T12:00:00');
+    if (d.toDateString() === hoje.toDateString()) return 'Hoje';
+    if (d.toDateString() === ontem.toDateString()) return 'Ontem';
+    return diasSemana[d.getDay()] + ', ' + d.getDate() + '/' + String(d.getMonth()+1).padStart(2,'0');
+  }
+
+  const pgBadge = (forma) => {
+    const map = { 'Pix': { bg: 'rgba(0,200,83,0.15)', color: 'var(--success)', icon: 'phone' },
+      'Dinheiro': { bg: 'rgba(255,171,0,0.15)', color: 'var(--warning)', icon: 'cash' },
+      'Cartão Débito': { bg: 'rgba(68,138,255,0.15)', color: '#448aff', icon: 'credit-card' },
+      'Cartão Crédito': { bg: 'rgba(170,100,255,0.15)', color: '#aa64ff', icon: 'credit-card-2-front' }
+    };
+    return map[forma] || { bg: 'rgba(255,255,255,0.1)', color: 'var(--text-muted)', icon: 'wallet2' };
+  };
+%>
+
+<style>
+  .vendas-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px; }
+  .vendas-title { font-size:1.3rem; font-weight:700; color:var(--text-heading); }
+  .vendas-title i { color:var(--accent); }
+  .periodo-tabs { display:flex; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .periodo-tab { padding:7px 16px; font-size:0.78rem; font-weight:600; text-decoration:none; color:var(--text-muted); transition:all 0.2s; }
+  .periodo-tab.active { background:var(--accent); color:#000; }
+  .periodo-tab:hover:not(.active) { color:var(--text-heading); background:rgba(255,255,255,0.05); }
+
+  .vendas-stats { display:flex; gap:10px; margin-bottom:1rem; flex-wrap:wrap; }
+  .vendas-stat { flex:1; min-width:110px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; }
+  .vendas-stat-num { font-size:1.4rem; font-weight:800; line-height:1; }
+  .vendas-stat-label { font-size:0.68rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; margin-top:4px; }
+  .vendas-stat-sub { font-size:0.7rem; color:var(--text-muted); margin-top:2px; }
+
+  .dia-group { margin-bottom:16px; }
+  .dia-header { display:flex; justify-content:space-between; align-items:center; padding:8px 0; margin-bottom:6px; border-bottom:1px solid var(--border); }
+  .dia-label { font-weight:700; font-size:0.88rem; color:var(--text-heading); }
+  .dia-label.hoje { color:var(--accent); }
+  .dia-total { font-size:0.8rem; font-weight:600; color:var(--success); }
+  .dia-count { font-size:0.72rem; color:var(--text-muted); margin-left:8px; }
+
+  .venda-card {
+    display:flex; align-items:center; gap:14px; padding:12px 14px; margin-bottom:4px;
+    background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+    text-decoration:none; color:var(--text); transition:all 0.15s; cursor:pointer;
+  }
+  .venda-card:hover { border-color:var(--accent); transform:translateX(2px); color:var(--text); }
+  .venda-card-hora { font-size:0.78rem; font-weight:600; color:var(--text-muted); min-width:42px; text-align:center; }
+  .venda-card-info { flex:1; min-width:0; }
+  .venda-card-id { font-weight:700; color:var(--accent); font-size:0.82rem; }
+  .venda-card-cliente { font-weight:600; color:var(--text-heading); font-size:0.85rem; margin-left:6px; }
+  .venda-card-itens { font-size:0.75rem; color:var(--text-muted); margin-top:2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .venda-card-meta { display:flex; align-items:center; gap:8px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
+  .venda-card-pgto { font-size:0.68rem; padding:3px 8px; border-radius:6px; font-weight:600; display:flex; align-items:center; gap:4px; }
+  .venda-card-valor { font-size:0.95rem; font-weight:800; color:var(--success); min-width:80px; text-align:right; }
+  .venda-card-brinde { font-size:0.65rem; padding:2px 6px; border-radius:4px; background:rgba(0,188,212,0.15); color:var(--cyan, #00bcd4); font-weight:600; }
+
+  .venda-expand { display:none; padding:10px 14px 14px 70px; }
+  .venda-expand.show { display:block; }
+  .venda-expand table { font-size:0.78rem; width:100%; }
+  .venda-expand th { color:var(--text-muted); font-weight:600; padding:4px 8px; border-bottom:1px solid var(--border); }
+  .venda-expand td { padding:4px 8px; }
+
+  .empty-vendas { text-align:center; padding:40px; color:var(--text-muted); }
+  .empty-vendas i { font-size:2.5rem; opacity:0.3; display:block; margin-bottom:10px; }
+
+  @media(max-width:768px) {
+    .vendas-stats { gap:6px; }
+    .vendas-stat { padding:10px; min-width:80px; }
+    .vendas-stat-num { font-size:1.1rem; }
+    .venda-card { flex-wrap:wrap; gap:8px; }
+    .venda-card-meta { width:100%; justify-content:space-between; }
+  }
+</style>
+
+<div class="vendas-header">
+  <div class="vendas-title"><i class="bi bi-receipt-cutoff"></i> Histórico de Vendas</div>
+  <div class="d-flex gap-2 align-items-center">
+    <div class="periodo-tabs">
+      <a href="/vendas?periodo=hoje" class="periodo-tab<%= periodo==='hoje'?' active':'' %>">Hoje</a>
+      <a href="/vendas?periodo=ontem" class="periodo-tab<%= periodo==='ontem'?' active':'' %>">Ontem</a>
+      <a href="/vendas?periodo=semana" class="periodo-tab<%= periodo==='semana'?' active':'' %>">Semana</a>
+      <a href="/vendas?periodo=mes" class="periodo-tab<%= periodo==='mes'?' active':'' %>">Mês</a>
+      <a href="/vendas?periodo=todas" class="periodo-tab<%= periodo==='todas'?' active':'' %>">Todas</a>
+    </div>
+    <a href="/pdv" class="btn btn-sm btn-success"><i class="bi bi-cart-plus"></i> Nova Venda</a>
   </div>
 </div>
+
+<!-- Stats -->
+<div class="vendas-stats">
+  <div class="vendas-stat">
+    <div class="vendas-stat-num" style="color:var(--accent)"><%= totais.vendas %></div>
+    <div class="vendas-stat-label">Vendas</div>
+  </div>
+  <div class="vendas-stat">
+    <div class="vendas-stat-num" style="color:var(--success)">R$ <%= totais.valor.toFixed(2) %></div>
+    <div class="vendas-stat-label">Faturamento</div>
+  </div>
+  <div class="vendas-stat">
+    <div class="vendas-stat-num" style="color:#00e676">R$ <%= totais.pix.toFixed(2) %></div>
+    <div class="vendas-stat-label">Pix</div>
+    <div class="vendas-stat-sub"><%= totais.valor > 0 ? (totais.pix/totais.valor*100).toFixed(0) : 0 %>%</div>
+  </div>
+  <div class="vendas-stat">
+    <div class="vendas-stat-num" style="color:var(--warning)">R$ <%= totais.dinheiro.toFixed(2) %></div>
+    <div class="vendas-stat-label">Dinheiro</div>
+    <div class="vendas-stat-sub"><%= totais.valor > 0 ? (totais.dinheiro/totais.valor*100).toFixed(0) : 0 %>%</div>
+  </div>
+  <div class="vendas-stat">
+    <div class="vendas-stat-num" style="color:#448aff">R$ <%= totais.cartao.toFixed(2) %></div>
+    <div class="vendas-stat-label">Cartão</div>
+    <div class="vendas-stat-sub"><%= totais.valor > 0 ? (totais.cartao/totais.valor*100).toFixed(0) : 0 %>%</div>
+  </div>
+</div>
+
+<% if (!vendas.length) { %>
+<div class="empty-vendas"><i class="bi bi-receipt-cutoff"></i>Nenhuma venda no período</div>
+<% } %>
+
+<% dias.forEach(diaKey => {
+  const grupo = porDia[diaKey];
+  const eHoje = new Date(diaKey+'T12:00:00').toDateString() === hoje.toDateString();
+%>
+<div class="dia-group">
+  <div class="dia-header">
+    <div>
+      <span class="dia-label<%= eHoje ? ' hoje' : '' %>"><%= eHoje ? '<i class="bi bi-circle-fill" style="font-size:0.5rem;vertical-align:middle;margin-right:4px"></i>' : '' %><%= labelDia(diaKey) %></span>
+      <span class="dia-count"><%= grupo.vendas.length %> venda<%= grupo.vendas.length > 1 ? 's' : '' %></span>
+    </div>
+    <span class="dia-total">R$ <%= grupo.total.toFixed(2) %></span>
+  </div>
+
+  <% grupo.vendas.forEach((v, idx) => {
+    const hora = new Date(v.criado_em).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'});
+    const pg = pgBadge(v.forma_pagamento);
+    const itensArr = v.itens_json || [];
+    const temBrinde = itensArr.some(i => Number(i.preco) === 0);
+    const cardId = 'v-' + diaKey.replace(/-/g,'') + '-' + idx;
+  %>
+  <a class="venda-card" onclick="event.preventDefault();document.getElementById('<%= cardId %>').classList.toggle('show')" href="#">
+    <span class="venda-card-hora"><%= hora %></span>
+    <div class="venda-card-info">
+      <div>
+        <span class="venda-card-id">#<%= v.id %></span>
+        <span class="venda-card-cliente"><%= v.cliente_nome || 'Consumidor' %></span>
+      </div>
+      <div class="venda-card-itens"><%= v.itens_desc || '-' %></div>
+    </div>
+    <div class="venda-card-meta">
+      <% if (temBrinde) { %><span class="venda-card-brinde"><i class="bi bi-gift"></i> BRINDE</span><% } %>
+      <span class="venda-card-pgto" style="background:<%= pg.bg %>;color:<%= pg.color %>"><i class="bi bi-<%= pg.icon %>"></i> <%= v.forma_pagamento %></span>
+      <span class="venda-card-valor"><%= Number(v.valor_total) > 0 ? 'R$ ' + Number(v.valor_total).toFixed(2) : 'R$ 0.00' %></span>
+    </div>
+  </a>
+  <div class="venda-expand" id="<%= cardId %>">
+    <table>
+      <thead><tr><th>Produto</th><th>Qtd</th><th>Preço</th><th>Subtotal</th></tr></thead>
+      <tbody>
+        <% itensArr.forEach(it => { %>
+        <tr>
+          <td><%= it.nome %><% if(Number(it.preco)===0) { %> <span style="color:var(--cyan,#00bcd4);font-size:0.68rem"><i class="bi bi-gift"></i> BRINDE</span><% } %></td>
+          <td><%= it.qtd %></td>
+          <td>R$ <%= Number(it.preco).toFixed(2) %></td>
+          <td style="font-weight:600">R$ <%= Number(it.subtotal).toFixed(2) %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <div class="d-flex justify-content-between align-items-center mt-2" style="font-size:0.75rem;color:var(--text-muted)">
+      <span><i class="bi bi-person"></i> <%= v.vendedor_nome || '-' %></span>
+      <a href="/vendas/<%= v.id %>" style="color:var(--accent);text-decoration:none;font-weight:600"><i class="bi bi-eye"></i> Ver detalhes</a>
+    </div>
+  </div>
+  <% }) %>
+</div>
+<% }) %>
+
 <%- include('../partials/footer') %>
