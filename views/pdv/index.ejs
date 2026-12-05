@@ -15,7 +15,10 @@
                 <td><%= p.nome %><br><small class="text-muted"><%= p.categoria_nome %></small></td>
                 <td>R$ <%= Number(p.preco_venda).toFixed(2) %></td>
                 <td><%= p.estoque_atual %></td>
-                <td><button class="btn btn-sm btn-success btn-add" data-id="<%= p.id %>" data-nome="<%= p.nome %>" data-preco="<%= p.preco_venda %>" data-estoque="<%= p.estoque_atual %>"><i class="bi bi-plus"></i></button></td>
+                <td>
+                  <button class="btn btn-sm btn-success btn-add" data-id="<%= p.id %>" data-nome="<%= p.nome %>" data-preco="<%= p.preco_venda %>" data-estoque="<%= p.estoque_atual %>" title="Adicionar ao carrinho"><i class="bi bi-plus"></i></button>
+                  <button class="btn btn-sm btn-info btn-brinde" data-id="<%= p.id %>" data-nome="<%= p.nome %>" data-estoque="<%= p.estoque_atual %>" title="Dar como brinde"><i class="bi bi-gift"></i></button>
+                </td>
               </tr>
               <% }) %>
             </tbody>
@@ -134,6 +137,26 @@ function limparCliente() {
   document.getElementById('buscaCliente').classList.remove('d-none');
   document.getElementById('clienteSelecionado').classList.add('d-none');
 }
+
+document.querySelectorAll('.btn-brinde').forEach(btn => {
+  btn.addEventListener('click', async function() {
+    const id = this.dataset.id, nome = this.dataset.nome, estoque = Number(this.dataset.estoque);
+    if (estoque <= 0) return alert('Sem estoque');
+    if (!confirm('Dar "' + nome + '" como brinde? Desconta do estoque sem cobrar.')) return;
+    const res = await fetch('/pdv/brinde', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ produto_id: id, quantidade: 1 })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      alert('Brinde registrado: ' + data.produto + ' (' + data.quantidade + ' un)');
+      location.reload();
+    } else {
+      alert('Erro: ' + data.error);
+    }
+  });
+});
 
 document.getElementById('btnFinalizar').addEventListener('click', async function() {
   if (!carrinho.length) return;

@@ -55,4 +55,18 @@ router.post('/vender', async (req, res) => {
   }
 });
 
+router.post('/brinde', async (req, res) => {
+  try {
+    const { produto_id, quantidade } = req.body;
+    const qtd = Number(quantidade) || 1;
+    const { rows: [prod] } = await pool.query('SELECT nome, estoque_atual FROM produtos WHERE id=$1', [produto_id]);
+    if (!prod || prod.estoque_atual < qtd) return res.status(400).json({ error: 'Estoque insuficiente' });
+    await pool.query('UPDATE produtos SET estoque_atual=estoque_atual-$1 WHERE id=$2', [qtd, produto_id]);
+    res.json({ ok: true, produto: prod.nome, quantidade: qtd });
+  } catch (err) {
+    console.error('Erro brinde PDV:', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
 module.exports = router;
