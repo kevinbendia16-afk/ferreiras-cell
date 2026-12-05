@@ -17,7 +17,8 @@
   const maoDeObra = Number(os.valor_servico || 0);
   const valorTotal = Number(os.valor_total || 0);
   const sinal = Number(os.valor_sinal || 0);
-  const restante = valorTotal - sinal;
+  const valorPago = Number(os.valor_pago || sinal);
+  const restante = valorTotal - valorPago;
   const lucroPecas = vendaPecas - custoPecas;
   const lucroTotal = lucroPecas + maoDeObra;
 %>
@@ -125,15 +126,16 @@
         <div class="d-flex justify-content-between mb-1 text-muted"><span>Pecas (custo):</span><small>R$ <%= custoPecas.toFixed(2) %></small></div>
         <hr class="my-2">
         <div class="d-flex justify-content-between mb-1 fs-5"><span>Total:</span><strong class="text-success">R$ <%= valorTotal.toFixed(2) %></strong></div>
-        <% if (sinal > 0) { %>
-        <div class="d-flex justify-content-between mb-1"><span>Sinal pago:</span><span class="text-success">- R$ <%= sinal.toFixed(2) %></span></div>
-        <div class="d-flex justify-content-between mb-1"><span>Restante:</span><strong class="text-warning">R$ <%= restante.toFixed(2) %></strong></div>
+        <div class="d-flex justify-content-between mb-1"><span>Pago:</span><strong class="text-success">R$ <%= valorPago.toFixed(2) %></strong></div>
+        <% if (restante > 0) { %>
+        <div class="d-flex justify-content-between mb-1"><span>Restante:</span><strong class="text-warning fs-5">R$ <%= restante.toFixed(2) %></strong></div>
+        <% } else { %>
+        <div class="d-flex justify-content-between mb-1"><span class="text-success"><i class="bi bi-check-circle"></i> Pago integralmente</span></div>
         <% } %>
         <hr class="my-2">
         <div class="d-flex justify-content-between mb-1"><span>Lucro pecas:</span><strong class="<%= lucroPecas >= 0 ? 'text-success' : 'text-danger' %>">R$ <%= lucroPecas.toFixed(2) %></strong></div>
         <div class="d-flex justify-content-between mb-1"><span>Lucro mao de obra:</span><strong class="text-success">R$ <%= maoDeObra.toFixed(2) %></strong></div>
         <div class="d-flex justify-content-between"><span>Lucro total:</span><strong class="<%= lucroTotal >= 0 ? 'text-success' : 'text-danger' %> fs-5">R$ <%= lucroTotal.toFixed(2) %></strong></div>
-        <% if (os.forma_pagamento) { %><div class="mt-2"><small class="text-muted">Pagamento: <%= os.forma_pagamento %></small></div><% } %>
       </div>
     </div>
 
@@ -146,6 +148,59 @@
         <% if (os.data_entrega) { %><div class="mb-1"><small class="text-muted">Entrega:</small> <%= new Date(os.data_entrega).toLocaleDateString('pt-BR') %></div><% } %>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Pagamentos -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-cash-stack"></i> Pagamentos</span>
+    <span class="badge bg-<%= restante > 0 ? 'warning' : 'success' %>"><%= restante > 0 ? 'Restante: R$ ' + restante.toFixed(2) : 'Quitado' %></span>
+  </div>
+  <div class="card-body">
+    <% if (pagamentos && pagamentos.length) { %>
+    <table class="table table-sm mb-3">
+      <thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Tipo</th><th>Obs</th></tr></thead>
+      <tbody>
+        <% pagamentos.forEach(pg => { %>
+        <tr>
+          <td><%= new Date(pg.criado_em).toLocaleDateString('pt-BR') %> <small class="text-muted"><%= new Date(pg.criado_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) %></small></td>
+          <td class="text-success fw-semibold">R$ <%= Number(pg.valor).toFixed(2) %></td>
+          <td><%= pg.forma_pagamento %></td>
+          <td><span class="badge bg-<%= pg.tipo === 'sinal' ? 'info' : 'success' %>"><%= pg.tipo === 'sinal' ? 'Sinal' : 'Pagamento' %></span></td>
+          <td><small class="text-muted"><%= pg.observacoes || '-' %></small></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } else { %>
+    <p class="text-muted text-center mb-3">Nenhum pagamento registrado</p>
+    <% } %>
+
+    <% if (restante > 0 && os.status !== 'cancelada') { %>
+    <hr>
+    <form method="POST" action="/ordens/<%= os.id %>/pagamento" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Valor (R$)</label>
+        <input type="number" name="valor" class="form-control" step="0.01" min="0.01" max="<%= restante.toFixed(2) %>" value="<%= restante.toFixed(2) %>" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Forma de Pagamento</label>
+        <select name="forma_pagamento" class="form-select" required>
+          <% ['Dinheiro','Pix','Cartão Débito','Cartão Crédito'].forEach(f => { %>
+          <option value="<%= f %>"><%= f %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Observações</label>
+        <input type="text" name="observacoes" class="form-control" placeholder="Opcional">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-success w-100"><i class="bi bi-cash"></i> Pagar</button>
+      </div>
+    </form>
+    <% } %>
   </div>
 </div>
 
