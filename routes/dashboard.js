@@ -50,6 +50,17 @@ router.get('/', async (req, res) => {
         GROUP BY DATE_TRUNC('month', criado_em) ORDER BY mes`)
     ]);
 
+    // Payment stats
+    const [totalRecebido, totalAReceber, osPendentes] = await Promise.all([
+      safeQuery(`SELECT COALESCE(SUM(valor_pago),0) as total FROM ordens_servico WHERE status NOT IN ('cancelada')`),
+      safeQuery(`SELECT COALESCE(SUM(valor_total - valor_pago),0) as total FROM ordens_servico WHERE status NOT IN ('cancelada','entregue') AND valor_total > valor_pago`),
+      safeQuery(`SELECT os.id, os.numero, c.nome as cliente_nome, os.aparelho_marca, os.aparelho_modelo,
+        os.valor_total, os.valor_pago, (os.valor_total - os.valor_pago) as restante
+        FROM ordens_servico os LEFT JOIN clientes c ON os.cliente_id=c.id
+        WHERE os.status NOT IN ('cancelada') AND os.valor_total > os.valor_pago AND os.valor_total > 0
+        ORDER BY (os.valor_total - os.valor_pago) DESC LIMIT 8`)
+    ]);
+
     res.render('dashboard/index', {
       stats: {
         osAbertas: osAbertas.rows[0].total,
@@ -59,11 +70,14 @@ router.get('/', async (req, res) => {
         totalClientes: totalClientes.rows[0].total,
         faturamentoMes: faturamentoMesRes.rows[0].total,
         osEntregues: osEntreguesRes.rows[0].total,
-        ticketMedio: ticketMedioRes.rows[0].media
+        ticketMedio: ticketMedioRes.rows[0].media,
+        totalRecebido: totalRecebido.length ? totalRecebido[0].total : 0,
+        totalAReceber: totalAReceber.length ? totalAReceber[0].total : 0
       },
       ultimasOS: ultimasOS.rows,
       osAtrasadas: osAtrasadas.rows,
       osProntas: osProntas.rows,
+      osPendentes: osPendentes,
       charts: {
         faturamento7d: chartFat7d,
         osPorStatus: chartStatus,

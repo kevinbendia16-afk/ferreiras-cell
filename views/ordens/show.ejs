@@ -160,7 +160,7 @@
   <div class="card-body">
     <% if (pagamentos && pagamentos.length) { %>
     <table class="table table-sm mb-3">
-      <thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Tipo</th><th>Obs</th></tr></thead>
+      <thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Tipo</th><th>Obs</th><th></th></tr></thead>
       <tbody>
         <% pagamentos.forEach(pg => { %>
         <tr>
@@ -169,6 +169,11 @@
           <td><%= pg.forma_pagamento %></td>
           <td><span class="badge bg-<%= pg.tipo === 'sinal' ? 'info' : 'success' %>"><%= pg.tipo === 'sinal' ? 'Sinal' : 'Pagamento' %></span></td>
           <td><small class="text-muted"><%= pg.observacoes || '-' %></small></td>
+          <td>
+            <form method="POST" action="/ordens/<%= os.id %>/pagamento/<%= pg.id %>/excluir" style="display:inline" onsubmit="return confirm('Excluir pagamento de R$ <%= Number(pg.valor).toFixed(2) %>? Será removido do financeiro e caixa.')">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir pagamento"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
         </tr>
         <% }) %>
       </tbody>

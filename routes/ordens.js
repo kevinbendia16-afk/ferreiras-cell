@@ -177,6 +177,34 @@ router.post('/:id/pagamento', async (req, res) => {
   }
 });
 
+router.post('/:id/pagamento/:pgtoId/excluir', async (req, res) => {
+  try {
+    const { id, pgtoId } = req.params;
+    const { rows: [pgto] } = await pool.query('SELECT * FROM os_pagamentos WHERE id=$1 AND ordem_id=$2', [pgtoId, id]);
+    if (!pgto) return res.redirect(`/ordens/${id}`);
+
+    const { rows: [os] } = await pool.query('SELECT * FROM ordens_servico WHERE id=$1', [id]);
+    if (!os) return res.redirect('/ordens');
+
+    const novoPago = Math.max(0, Number(os.valor_pago || 0) - Number(pgto.valor));
+    await pool.query('UPDATE ordens_servico SET valor_pago=$1 WHERE id=$2', [novoPago, id]);
+    await pool.query('DELETE FROM os_pagamentos WHERE id=$1', [pgtoId]);
+    await pool.query(
+      "DELETE FROM contas WHERE id = (SELECT id FROM contas WHERE tipo='receber' AND descricao LIKE $1 AND valor=$2 AND status='pago' AND categoria IN ('Ordem de Serviço','Sinal OS') ORDER BY id DESC LIMIT 1)",
+      [`%${os.numero}%`, Number(pgto.valor)]
+    );
+    await pool.query(
+      "DELETE FROM movimentacoes_caixa WHERE id = (SELECT id FROM movimentacoes_caixa WHERE referencia_tipo='os' AND referencia_id=$1 AND valor=$2 AND tipo='entrada' ORDER BY id DESC LIMIT 1)",
+      [id, Number(pgto.valor)]
+    );
+
+    res.redirect(`/ordens/${id}`);
+  } catch (err) {
+    console.error('Erro ao excluir pagamento:', err);
+    res.redirect(`/ordens/${req.params.id}`);
+  }
+});
+
 router.post('/:id/pecas', async (req, res) => {
   const { produto_id, quantidade } = req.body;
   const { rows: [prod] } = await pool.query('SELECT preco_venda, preco_custo, estoque_atual FROM produtos WHERE id=$1', [produto_id]);
