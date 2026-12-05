@@ -25,27 +25,31 @@ router.post('/vender', async (req, res) => {
     for (const item of parsedItens) {
       const { rows: [prod] } = await client.query('SELECT preco_venda, estoque_atual FROM produtos WHERE id=$1', [item.produto_id]);
       if (!prod || prod.estoque_atual < item.quantidade) throw new Error(`Estoque insuficiente: ${item.produto_id}`);
-      const subtotal = prod.preco_venda * item.quantidade;
+      const isBrinde = !!item.brinde;
+      const precoUnit = isBrinde ? 0 : prod.preco_venda;
+      const subtotal = precoUnit * item.quantidade;
       valorTotal += subtotal;
       await client.query('INSERT INTO venda_itens (venda_id,produto_id,quantidade,preco_unitario,subtotal) VALUES ($1,$2,$3,$4,$5)',
-        [venda.id, item.produto_id, item.quantidade, prod.preco_venda, subtotal]);
+        [venda.id, item.produto_id, item.quantidade, precoUnit, subtotal]);
       await client.query('UPDATE produtos SET estoque_atual=estoque_atual-$1 WHERE id=$2', [item.quantidade, item.produto_id]);
     }
 
     await client.query('UPDATE vendas SET valor_total=$1 WHERE id=$2', [valorTotal, venda.id]);
 
-    if (parsedPagamentos[0].valor === null) parsedPagamentos[0].valor = valorTotal;
+    if (valorTotal > 0) {
+      if (parsedPagamentos[0].valor === null) parsedPagamentos[0].valor = valorTotal;
 
-    await client.query(
-      "INSERT INTO contas (tipo,descricao,valor,data_vencimento,status,data_pagamento,categoria) VALUES ('receber',$1,$2,CURRENT_DATE,'pago',CURRENT_DATE,'Venda Balcão')",
-      [`Venda #${venda.id}`, valorTotal]
-    );
+      await client.query(
+        "INSERT INTO contas (tipo,descricao,valor,data_vencimento,status,data_pagamento,categoria) VALUES ('receber',$1,$2,CURRENT_DATE,'pago',CURRENT_DATE,'Venda Balcão')",
+        [`Venda #${venda.id}`, valorTotal]
+      );
 
-    const { rows: [caixaAberto] } = await client.query("SELECT id FROM caixa WHERE status='aberto' ORDER BY data_abertura DESC LIMIT 1");
-    if (caixaAberto) {
-      for (const pgto of parsedPagamentos) {
-        await client.query('INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-          [caixaAberto.id, 'entrada', 'Venda balcão', `Venda #${venda.id}`, pgto.valor, pgto.forma, 'venda', venda.id]);
+      const { rows: [caixaAberto] } = await client.query("SELECT id FROM caixa WHERE status='aberto' ORDER BY data_abertura DESC LIMIT 1");
+      if (caixaAberto) {
+        for (const pgto of parsedPagamentos) {
+          await client.query('INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+            [caixaAberto.id, 'entrada', 'Venda balcão', `Venda #${venda.id}`, pgto.valor, pgto.forma, 'venda', venda.id]);
+        }
       }
     }
 

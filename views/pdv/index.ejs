@@ -116,10 +116,13 @@ function renderCarrinho() {
   carrinho.forEach((item, i) => {
     const sub = item.preco * item.quantidade;
     total += sub;
-    tbody.innerHTML += '<tr><td>'+item.nome+'</td><td><input type="number" value="'+item.quantidade+'" min="1" max="'+item.estoque+'" style="width:50px" onchange="updateQtd('+i+',this.value)"></td><td>R$ '+sub.toFixed(2)+'</td><td><button class="btn btn-sm btn-outline-danger" onclick="removeItem('+i+')"><i class="bi bi-trash"></i></button></td></tr>';
+    const label = item.brinde ? item.nome+'<br><span style="font-size:0.7rem;color:var(--cyan);font-weight:600"><i class="bi bi-gift"></i> BRINDE</span>' : item.nome;
+    const subText = item.brinde ? '<span style="color:var(--cyan)">R$ 0.00</span>' : 'R$ '+sub.toFixed(2);
+    tbody.innerHTML += '<tr><td>'+label+'</td><td><input type="number" value="'+item.quantidade+'" min="1" max="'+item.estoque+'" style="width:50px" onchange="updateQtd('+i+',this.value)"></td><td>'+subText+'</td><td><button class="btn btn-sm btn-outline-danger" onclick="removeItem('+i+')"><i class="bi bi-trash"></i></button></td></tr>';
   });
   document.getElementById('totalCarrinho').textContent = 'R$ ' + total.toFixed(2);
   document.getElementById('btnFinalizar').disabled = carrinho.length === 0;
+  if (dividido) atualizarRestante();
 }
 
 function updateQtd(i, v) { carrinho[i].quantidade = Number(v); renderCarrinho(); }
@@ -160,25 +163,17 @@ function limparCliente() {
 }
 
 document.querySelectorAll('.btn-brinde').forEach(btn => {
-  btn.addEventListener('click', async function() {
+  btn.addEventListener('click', function() {
     const id = this.dataset.id, nome = this.dataset.nome, estoque = Number(this.dataset.estoque);
     if (estoque <= 0) return alert('Sem estoque');
-    this.disabled = true;
-    const res = await fetch('/pdv/brinde', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ produto_id: id, quantidade: 1 })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      this.dataset.estoque = estoque - 1;
-      const estoqueCell = this.closest('tr').querySelectorAll('td')[2];
-      estoqueCell.textContent = estoque - 1;
-      this.disabled = false;
+    const existing = carrinho.find(i => i.produto_id == id && i.brinde);
+    if (existing) {
+      if (existing.quantidade >= estoque) return alert('Estoque insuficiente');
+      existing.quantidade++;
     } else {
-      alert('Erro: ' + data.error);
-      this.disabled = false;
+      carrinho.push({ produto_id: id, nome, preco: 0, quantidade: 1, estoque, brinde: true });
     }
+    renderCarrinho();
   });
 });
 
@@ -223,7 +218,7 @@ document.getElementById('btnFinalizar').addEventListener('click', async function
     pagamentos = [{ forma: forma1, valor: total }];
   }
   if (!confirm('Finalizar venda de R$ ' + total.toFixed(2) + '?')) return;
-  const itens = carrinho.map(i => ({ produto_id: i.produto_id, quantidade: i.quantidade }));
+  const itens = carrinho.map(i => ({ produto_id: i.produto_id, quantidade: i.quantidade, brinde: !!i.brinde }));
   const res = await fetch('/pdv/vender', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
