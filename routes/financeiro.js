@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const pool = require('../db');
+const { autoAbrirCaixa } = require('./caixa');
 
 // ─── Visão Geral (Dashboard Financeiro) ───
 router.get('/', async (req, res) => {
@@ -79,12 +80,12 @@ router.post('/contas/:id/pagar', async (req, res) => {
   await pool.query("UPDATE contas SET status='pago', data_pagamento=$1, observacoes=COALESCE(observacoes,'')||$2 WHERE id=$3",
     [data_pagamento || new Date().toISOString().slice(0,10), forma_pagamento ? '\nPago via: '+forma_pagamento : '', req.params.id]);
 
-  const { rows: [caixaAberto] } = await pool.query("SELECT id FROM caixa WHERE status='aberto' LIMIT 1");
-  if (caixaAberto) {
+  const caixaId = await autoAbrirCaixa(req.session.user.id);
+  if (caixaId) {
     const tipoCaixa = conta.tipo === 'receber' ? 'entrada' : 'saida';
     await pool.query(
       'INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [caixaAberto.id, tipoCaixa, conta.categoria || 'Conta', conta.descricao, conta.valor, forma_pagamento || 'Pix', 'conta', conta.id]
+      [caixaId, tipoCaixa, conta.categoria || 'Conta', conta.descricao, conta.valor, forma_pagamento || 'Pix', 'conta', conta.id]
     );
   }
   res.redirect('/financeiro/contas');
@@ -174,11 +175,11 @@ router.post('/compras/:id/pagar', async (req, res) => {
       [`Compra #${compra.id} - ${compra.fornecedor || 'Fornecedor'}`, compra.valor_total]
     );
 
-    const { rows: [caixaAberto] } = await client.query("SELECT id FROM caixa WHERE status='aberto' LIMIT 1");
-    if (caixaAberto) {
+    const caixaId = await autoAbrirCaixa(req.session.user.id);
+    if (caixaId) {
       await client.query(
         'INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [caixaAberto.id, 'saida', 'Compra Estoque', `Compra #${compra.id}`, compra.valor_total, compra.forma_pagamento || 'Pix', 'compra', compra.id]
+        [caixaId, 'saida', 'Compra Estoque', `Compra #${compra.id}`, compra.valor_total, compra.forma_pagamento || 'Pix', 'compra', compra.id]
       );
     }
 
@@ -322,6 +323,99 @@ router.get('/dre', async (req, res) => {
     margemBruta, margemLiquida,
     receitasPorCat, despesasPorCat,
     evolucao
+  });
+});
+
+// ─── Relatório Contábil ───
+router.get('/contabil', async (req, res) => {
+  const tipo = req.query.tipo || 'mensal';
+  let inicio, fim, label;
+  const agora = new Date();
+
+  if (tipo === 'anual') {
+    const ano = Number(req.query.ano) || agora.getFullYear();
+    inicio = `${ano}-01-01`;
+    fim = `${ano}-12-31`;
+    label = `Ano ${ano}`;
+  } else {
+    const mes = req.query.mes || agora.toISOString().slice(0, 7);
+    const [a, m] = mes.split('-').map(Number);
+    inicio = mes + '-01';
+    fim = new Date(a, m, 0).toISOString().slice(0, 10);
+    const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    label = `${meses[m-1]} ${a}`;
+  }
+
+  const sq = async (sql, params) => {
+    try { return (await pool.query(sql, params)).rows; } catch(e) { console.error('Contabil:', e.message); return []; }
+  };
+
+  const [
+    recReceber, recPagar, recReceberPend, recPagarPend,
+    vendasRows, osRows, comprasRows,
+    recPorCat, despPorCat,
+    contasReceber, contasPagar,
+    caixaRows, custosFixos,
+    estoqueSummary, produtosMaisVendidos,
+    evolMensal
+  ] = await Promise.all([
+    sq("SELECT COALESCE(SUM(valor),0) as total, COUNT(*) as qtd FROM contas WHERE tipo='receber' AND status='pago' AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(SUM(valor),0) as total, COUNT(*) as qtd FROM contas WHERE tipo='pagar' AND status='pago' AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(SUM(valor),0) as total, COUNT(*) as qtd FROM contas WHERE tipo='receber' AND status='pendente' AND data_vencimento BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(SUM(valor),0) as total, COUNT(*) as qtd FROM contas WHERE tipo='pagar' AND status='pendente' AND data_vencimento BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(SUM(valor_total),0) as total, COUNT(*) as qtd, COALESCE(AVG(valor_total),0) as media FROM vendas WHERE criado_em::date BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COUNT(*) as total, COUNT(*) FILTER(WHERE status='entregue') as entregues, COALESCE(SUM(CASE WHEN status='entregue' THEN valor_total ELSE 0 END),0) as faturamento FROM ordens_servico WHERE criado_em::date BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(SUM(valor_total),0) as total, COUNT(*) as qtd FROM compras WHERE status='pago' AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    sq("SELECT COALESCE(categoria,'Sem categoria') as categoria, SUM(valor) as total, COUNT(*) as qtd FROM contas WHERE tipo='receber' AND status='pago' AND data_pagamento BETWEEN $1 AND $2 GROUP BY categoria ORDER BY total DESC", [inicio, fim]),
+    sq("SELECT COALESCE(categoria,'Sem categoria') as categoria, SUM(valor) as total, COUNT(*) as qtd FROM contas WHERE tipo='pagar' AND status='pago' AND data_pagamento BETWEEN $1 AND $2 GROUP BY categoria ORDER BY total DESC", [inicio, fim]),
+    sq("SELECT id, descricao, valor, data_vencimento, status, data_pagamento, categoria FROM contas WHERE tipo='receber' AND data_pagamento BETWEEN $1 AND $2 AND status='pago' ORDER BY data_pagamento", [inicio, fim]),
+    sq("SELECT id, descricao, valor, data_vencimento, status, data_pagamento, categoria FROM contas WHERE tipo='pagar' AND data_pagamento BETWEEN $1 AND $2 AND status='pago' ORDER BY data_pagamento", [inicio, fim]),
+    sq(`SELECT COALESCE(SUM(CASE WHEN tipo='entrada' THEN valor ELSE 0 END),0) as entradas,
+        COALESCE(SUM(CASE WHEN tipo='saida' THEN valor ELSE 0 END),0) as saidas,
+        COUNT(*) as movimentacoes
+        FROM movimentacoes_caixa mc JOIN caixa c ON mc.caixa_id=c.id
+        WHERE mc.criado_em::date BETWEEN $1 AND $2`, [inicio, fim]),
+    sq("SELECT descricao, valor, categoria FROM custos_fixos WHERE ativo=true ORDER BY valor DESC", []),
+    sq("SELECT COUNT(*) as total_produtos, COALESCE(SUM(estoque_atual),0) as total_itens, COALESCE(SUM(estoque_atual * preco_custo),0) as valor_estoque, COUNT(*) FILTER(WHERE estoque_atual <= estoque_minimo) as abaixo_minimo FROM produtos", []),
+    sq(`SELECT p.nome, SUM(vi.quantidade) as qtd_vendida, SUM(vi.subtotal) as faturamento
+        FROM venda_itens vi JOIN produtos p ON vi.produto_id=p.id
+        JOIN vendas v ON vi.venda_id=v.id
+        WHERE v.criado_em::date BETWEEN $1 AND $2
+        GROUP BY p.nome ORDER BY qtd_vendida DESC LIMIT 10`, [inicio, fim]),
+    sq(`SELECT to_char(d.mes, 'YYYY-MM') as mes,
+        COALESCE(r.total, 0) as receitas, COALESCE(dp.total, 0) as despesas
+        FROM generate_series(
+          date_trunc('month', $1::date),
+          date_trunc('month', $2::date),
+          '1 month'
+        ) d(mes)
+        LEFT JOIN LATERAL (SELECT SUM(valor) as total FROM contas WHERE tipo='receber' AND status='pago' AND data_pagamento >= d.mes AND data_pagamento < d.mes + interval '1 month') r ON true
+        LEFT JOIN LATERAL (SELECT SUM(valor) as total FROM contas WHERE tipo='pagar' AND status='pago' AND data_pagamento >= d.mes AND data_pagamento < d.mes + interval '1 month') dp ON true
+        ORDER BY d.mes`, [inicio, fim])
+  ]);
+
+  const totalReceitas = Number(recReceber[0]?.total || 0);
+  const totalDespesas = Number(recPagar[0]?.total || 0);
+  const totalCompras = Number(comprasRows[0]?.total || 0);
+  const resultado = totalReceitas - totalDespesas - totalCompras;
+
+  res.render('financeiro/contabil', {
+    tipo, inicio, fim, label,
+    totalReceitas, qtdReceitas: Number(recReceber[0]?.qtd || 0),
+    totalDespesas, qtdDespesas: Number(recPagar[0]?.qtd || 0),
+    pendReceber: Number(recReceberPend[0]?.total || 0), qtdPendReceber: Number(recReceberPend[0]?.qtd || 0),
+    pendPagar: Number(recPagarPend[0]?.total || 0), qtdPendPagar: Number(recPagarPend[0]?.qtd || 0),
+    vendas: vendasRows[0] || { total: 0, qtd: 0, media: 0 },
+    os: osRows[0] || { total: 0, entregues: 0, faturamento: 0 },
+    compras: { total: totalCompras, qtd: Number(comprasRows[0]?.qtd || 0) },
+    recPorCat, despPorCat,
+    contasReceber, contasPagar,
+    caixa: caixaRows[0] || { entradas: 0, saidas: 0, movimentacoes: 0 },
+    custosFixos,
+    estoque: estoqueSummary[0] || { total_produtos: 0, total_itens: 0, valor_estoque: 0, abaixo_minimo: 0 },
+    produtosMaisVendidos,
+    evolMensal,
+    resultado
   });
 });
 

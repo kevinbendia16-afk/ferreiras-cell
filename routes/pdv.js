@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const pool = require('../db');
+const { autoAbrirCaixa } = require('./caixa');
 
 router.get('/', async (req, res) => {
   const { rows: produtos } = await pool.query(`SELECT p.*, cp.nome as categoria_nome FROM produtos p
@@ -44,11 +45,11 @@ router.post('/vender', async (req, res) => {
         [`Venda #${venda.id}`, valorTotal]
       );
 
-      const { rows: [caixaAberto] } = await client.query("SELECT id FROM caixa WHERE status='aberto' ORDER BY data_abertura DESC LIMIT 1");
-      if (caixaAberto) {
+      const caixaId = await autoAbrirCaixa(req.session.user.id);
+      if (caixaId) {
         for (const pgto of parsedPagamentos) {
           await client.query('INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-            [caixaAberto.id, 'entrada', 'Venda balcão', `Venda #${venda.id}`, pgto.valor, pgto.forma, 'venda', venda.id]);
+            [caixaId, 'entrada', 'Venda balcão', `Venda #${venda.id}`, pgto.valor, pgto.forma, 'venda', venda.id]);
         }
       }
     }

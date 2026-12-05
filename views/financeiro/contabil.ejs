@@ -1,0 +1,334 @@
+<%- include('../partials/header', { pageTitle: 'Relatório Contábil' }) %>
+<%
+  const mesesNome = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const fmtVal = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtData = d => d ? new Date(d).toLocaleDateString('pt-BR') : '-';
+  const agora = new Date();
+  const mesAtual = agora.toISOString().slice(0,7);
+  const anoAtual = agora.getFullYear();
+%>
+
+<style>
+  .ct-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px; }
+  .ct-title { font-size:1.3rem; font-weight:700; color:var(--text-heading); }
+  .ct-title i { color:var(--accent); }
+  .ct-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .ct-tabs { display:flex; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .ct-tab { padding:7px 16px; font-size:0.78rem; font-weight:600; text-decoration:none; color:var(--text-muted); transition:all 0.2s; }
+  .ct-tab.active { background:var(--accent); color:#000; }
+  .ct-tab:hover:not(.active) { color:var(--text-heading); background:rgba(255,255,255,0.05); }
+
+  .ct-print { display:none; }
+  @media print {
+    .ct-print { display:block!important; }
+    .ct-no-print, nav, .ct-controls, .ct-header .btn { display:none!important; }
+    body { background:#fff!important; color:#333!important; font-size:11px!important; }
+    .ct-section { break-inside:avoid; border:1px solid #ddd!important; }
+    .ct-section-title { background:#f5f5f5!important; color:#333!important; }
+    .ct-row { border-bottom:1px solid #eee!important; }
+    .ct-stat { border:1px solid #ddd!important; }
+  }
+
+  .ct-empresa { text-align:center; margin-bottom:1rem; padding:16px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); }
+  .ct-empresa h2 { font-size:1.2rem; font-weight:800; color:var(--text-heading); margin:0; }
+  .ct-empresa p { font-size:0.78rem; color:var(--text-muted); margin:4px 0 0; }
+
+  .ct-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:1rem; }
+  .ct-stat { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; }
+  .ct-stat-num { font-size:1.2rem; font-weight:800; line-height:1; }
+  .ct-stat-label { font-size:0.68rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; margin-top:4px; }
+  .ct-stat-sub { font-size:0.68rem; color:var(--text-muted); margin-top:2px; }
+
+  .ct-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+
+  .ct-section { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:12px; }
+  .ct-section-title { padding:10px 16px; font-weight:700; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .ct-section-title .total { font-weight:800; font-size:0.85rem; }
+  .ct-row { display:flex; justify-content:space-between; padding:7px 16px; border-bottom:1px solid rgba(255,255,255,0.03); font-size:0.8rem; }
+  .ct-row:last-child { border-bottom:none; }
+  .ct-row-label { color:var(--text-secondary); flex:1; }
+  .ct-row-val { font-weight:600; color:var(--text-heading); min-width:100px; text-align:right; }
+  .ct-row-sub { padding-left:20px; }
+  .ct-row-sub .ct-row-label { color:var(--text-muted); font-size:0.76rem; }
+  .ct-row-total { background:rgba(255,255,255,0.02); border-top:1px dashed var(--border); }
+  .ct-row-total .ct-row-label { font-weight:700; color:var(--text-heading); }
+  .ct-row-total .ct-row-val { font-weight:800; }
+
+  .ct-table { width:100%; font-size:0.76rem; border-collapse:collapse; }
+  .ct-table th { padding:6px 10px; text-align:left; color:var(--text-muted); font-weight:600; border-bottom:1px solid var(--border); font-size:0.7rem; text-transform:uppercase; }
+  .ct-table td { padding:5px 10px; border-bottom:1px solid rgba(255,255,255,0.03); }
+  .ct-table tr:last-child td { border-bottom:none; }
+
+  .ct-result { padding:16px; text-align:center; }
+  .ct-result-num { font-size:1.6rem; font-weight:800; }
+  .ct-result-label { font-size:0.78rem; color:var(--text-muted); font-weight:600; }
+
+  @media(max-width:768px) { .ct-grid { grid-template-columns:1fr; } .ct-stats { grid-template-columns:repeat(2,1fr); } }
+</style>
+
+<div class="ct-header">
+  <div class="ct-title"><i class="bi bi-file-earmark-ruled"></i> Relatório Contábil</div>
+  <div class="ct-controls ct-no-print">
+    <div class="ct-tabs">
+      <a href="/financeiro/contabil?tipo=mensal&mes=<%= mesAtual %>" class="ct-tab<%= tipo==='mensal'?' active':'' %>">Mensal</a>
+      <a href="/financeiro/contabil?tipo=anual&ano=<%= anoAtual %>" class="ct-tab<%= tipo==='anual'?' active':'' %>">Anual</a>
+    </div>
+    <% if (tipo === 'mensal') { %>
+    <form class="d-flex gap-2 align-items-center">
+      <input type="hidden" name="tipo" value="mensal">
+      <input type="month" name="mes" class="form-control form-control-sm" value="<%= inicio.slice(0,7) %>" style="width:150px" onchange="this.form.submit()">
+    </form>
+    <% } else { %>
+    <form class="d-flex gap-2 align-items-center">
+      <input type="hidden" name="tipo" value="anual">
+      <select name="ano" class="form-select form-select-sm" style="width:100px" onchange="this.form.submit()">
+        <% for(let a = anoAtual; a >= anoAtual - 3; a--) { %>
+        <option value="<%= a %>" <%= Number(inicio.slice(0,4))===a?'selected':'' %>><%= a %></option>
+        <% } %>
+      </select>
+    </form>
+    <% } %>
+    <button onclick="window.print()" class="btn btn-sm btn-outline-secondary"><i class="bi bi-printer"></i> Imprimir</button>
+  </div>
+</div>
+
+<!-- Cabeçalho empresa (aparece na impressão) -->
+<div class="ct-empresa ct-print">
+  <h2>Ferreira's Cell</h2>
+  <p>Relatório Contábil — <%= label %></p>
+  <p>Gerado em: <%= agora.toLocaleDateString('pt-BR') %> às <%= agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) %></p>
+</div>
+
+<div class="ct-empresa ct-no-print" style="display:flex;justify-content:space-between;align-items:center;text-align:left">
+  <div>
+    <h2 style="font-size:1.1rem;margin:0"><i class="bi bi-building" style="color:var(--accent)"></i> Ferreira's Cell</h2>
+    <p style="margin:0">Período: <%= label %> (<%= fmtData(inicio) %> a <%= fmtData(fim) %>)</p>
+  </div>
+  <div style="text-align:right">
+    <div class="ct-result-num" style="font-size:1.3rem;color:<%= resultado >= 0 ? 'var(--success)' : 'var(--danger)' %>"><%= fmtVal(resultado) %></div>
+    <div class="ct-result-label">Resultado do Período</div>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="ct-stats">
+  <div class="ct-stat">
+    <div class="ct-stat-num" style="color:var(--success)"><%= fmtVal(totalReceitas) %></div>
+    <div class="ct-stat-label">Receitas</div>
+    <div class="ct-stat-sub"><%= qtdReceitas %> lançamentos</div>
+  </div>
+  <div class="ct-stat">
+    <div class="ct-stat-num" style="color:var(--danger)"><%= fmtVal(totalDespesas) %></div>
+    <div class="ct-stat-label">Despesas</div>
+    <div class="ct-stat-sub"><%= qtdDespesas %> lançamentos</div>
+  </div>
+  <div class="ct-stat">
+    <div class="ct-stat-num" style="color:var(--warning)"><%= fmtVal(compras.total) %></div>
+    <div class="ct-stat-label">Compras</div>
+    <div class="ct-stat-sub"><%= compras.qtd %> compras</div>
+  </div>
+  <div class="ct-stat">
+    <div class="ct-stat-num" style="color:<%= resultado >= 0 ? 'var(--success)' : 'var(--danger)' %>"><%= fmtVal(resultado) %></div>
+    <div class="ct-stat-label">Resultado</div>
+    <div class="ct-stat-sub"><%= totalReceitas > 0 ? (resultado/totalReceitas*100).toFixed(1) : 0 %>% margem</div>
+  </div>
+</div>
+
+<!-- 1. RESUMO RECEITAS x DESPESAS -->
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-graph-up"></i> 1. Demonstrativo de Resultados</div>
+  <div class="ct-row"><span class="ct-row-label"><i class="bi bi-arrow-up-circle text-success"></i> Receitas Brutas</span><span class="ct-row-val" style="color:var(--success)"><%= fmtVal(totalReceitas) %></span></div>
+  <div class="ct-row ct-row-sub"><span class="ct-row-label">Ordens de Serviço</span><span class="ct-row-val"><%= fmtVal(os.faturamento) %></span></div>
+  <div class="ct-row ct-row-sub"><span class="ct-row-label">Vendas Balcão (PDV) — <%= vendas.qtd %> vendas, ticket médio <%= fmtVal(vendas.media) %></span><span class="ct-row-val"><%= fmtVal(vendas.total) %></span></div>
+  <div class="ct-row"><span class="ct-row-label"><i class="bi bi-arrow-down-circle text-danger"></i> (-) Despesas Pagas</span><span class="ct-row-val" style="color:var(--danger)"><%= fmtVal(totalDespesas) %></span></div>
+  <div class="ct-row"><span class="ct-row-label"><i class="bi bi-bag text-warning"></i> (-) Compras de Estoque</span><span class="ct-row-val" style="color:var(--warning)"><%= fmtVal(compras.total) %></span></div>
+  <div class="ct-row ct-row-total">
+    <span class="ct-row-label"><i class="bi bi-trophy"></i> = RESULTADO DO PERÍODO</span>
+    <span class="ct-row-val" style="color:<%= resultado >= 0 ? 'var(--success)' : 'var(--danger)' %>; font-size:0.95rem"><%= fmtVal(resultado) %></span>
+  </div>
+</div>
+
+<!-- 2. RECEITAS POR CATEGORIA -->
+<div class="ct-grid">
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-arrow-up-circle text-success"></i> 2a. Receitas por Categoria <span class="total" style="color:var(--success)"><%= fmtVal(totalReceitas) %></span></div>
+    <% if (recPorCat.length) { recPorCat.forEach(r => { %>
+    <div class="ct-row">
+      <span class="ct-row-label"><%= r.categoria || 'Sem categoria' %> <small style="color:var(--text-muted)">(<%= r.qtd %>x)</small></span>
+      <span class="ct-row-val" style="color:var(--success)"><%= fmtVal(r.total) %></span>
+    </div>
+    <% }) } else { %>
+    <div class="ct-row"><span class="ct-row-label" style="color:var(--text-muted)">Sem receitas no período</span></div>
+    <% } %>
+  </div>
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-arrow-down-circle text-danger"></i> 2b. Despesas por Categoria <span class="total" style="color:var(--danger)"><%= fmtVal(totalDespesas) %></span></div>
+    <% if (despPorCat.length) { despPorCat.forEach(r => { %>
+    <div class="ct-row">
+      <span class="ct-row-label"><%= r.categoria || 'Sem categoria' %> <small style="color:var(--text-muted)">(<%= r.qtd %>x)</small></span>
+      <span class="ct-row-val" style="color:var(--danger)"><%= fmtVal(r.total) %></span>
+    </div>
+    <% }) } else { %>
+    <div class="ct-row"><span class="ct-row-label" style="color:var(--text-muted)">Sem despesas no período</span></div>
+    <% } %>
+  </div>
+</div>
+
+<!-- 3. CUSTOS FIXOS -->
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-building"></i> 3. Custos Fixos Mensais <span class="total" style="color:var(--warning)"><%= fmtVal(custosFixos.reduce((s,c) => s + Number(c.valor), 0)) %>/mês</span></div>
+  <% custosFixos.forEach(c => { %>
+  <div class="ct-row">
+    <span class="ct-row-label"><%= c.descricao %> <% if(c.categoria) { %><small style="color:var(--text-muted)">(<%= c.categoria %>)</small><% } %></span>
+    <span class="ct-row-val"><%= fmtVal(c.valor) %></span>
+  </div>
+  <% }) %>
+  <% if (!custosFixos.length) { %>
+  <div class="ct-row"><span class="ct-row-label" style="color:var(--text-muted)">Nenhum custo fixo cadastrado</span></div>
+  <% } %>
+</div>
+
+<!-- 4. CONTAS A RECEBER / PAGAR (pendentes) -->
+<div class="ct-grid">
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-clock-history text-info"></i> 4a. A Receber (Pendente) <span class="total" style="color:var(--cyan,#00bcd4)"><%= fmtVal(pendReceber) %></span></div>
+    <div class="ct-row"><span class="ct-row-label"><%= qtdPendReceber %> contas pendentes no período</span><span class="ct-row-val"><%= fmtVal(pendReceber) %></span></div>
+  </div>
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-clock-history text-warning"></i> 4b. A Pagar (Pendente) <span class="total" style="color:var(--warning)"><%= fmtVal(pendPagar) %></span></div>
+    <div class="ct-row"><span class="ct-row-label"><%= qtdPendPagar %> contas pendentes no período</span><span class="ct-row-val"><%= fmtVal(pendPagar) %></span></div>
+  </div>
+</div>
+
+<!-- 5. MOVIMENTAÇÃO DE CAIXA -->
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-cash-stack"></i> 5. Movimentação de Caixa</div>
+  <div class="ct-row"><span class="ct-row-label"><i class="bi bi-arrow-up text-success"></i> Entradas</span><span class="ct-row-val" style="color:var(--success)"><%= fmtVal(caixa.entradas) %></span></div>
+  <div class="ct-row"><span class="ct-row-label"><i class="bi bi-arrow-down text-danger"></i> Saídas</span><span class="ct-row-val" style="color:var(--danger)"><%= fmtVal(caixa.saidas) %></span></div>
+  <div class="ct-row ct-row-total"><span class="ct-row-label">Saldo de Caixa</span><span class="ct-row-val" style="color:<%= (Number(caixa.entradas) - Number(caixa.saidas)) >= 0 ? 'var(--success)' : 'var(--danger)' %>"><%= fmtVal(Number(caixa.entradas) - Number(caixa.saidas)) %></span></div>
+  <div class="ct-row ct-row-sub"><span class="ct-row-label">Total de movimentações: <%= caixa.movimentacoes %></span></div>
+</div>
+
+<!-- 6. ORDENS DE SERVIÇO -->
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-tools"></i> 6. Ordens de Serviço</div>
+  <div class="ct-row"><span class="ct-row-label">Total de OS abertas no período</span><span class="ct-row-val"><%= os.total %></span></div>
+  <div class="ct-row"><span class="ct-row-label">OS entregues (faturadas)</span><span class="ct-row-val"><%= os.entregues %></span></div>
+  <div class="ct-row"><span class="ct-row-label">Faturamento de OS</span><span class="ct-row-val" style="color:var(--success)"><%= fmtVal(os.faturamento) %></span></div>
+</div>
+
+<!-- 7. PRODUTOS MAIS VENDIDOS -->
+<% if (produtosMaisVendidos.length) { %>
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-bar-chart"></i> 7. Produtos Mais Vendidos (PDV)</div>
+  <table class="ct-table">
+    <thead><tr><th>#</th><th>Produto</th><th>Qtd Vendida</th><th>Faturamento</th></tr></thead>
+    <tbody>
+      <% produtosMaisVendidos.forEach((p, i) => { %>
+      <tr>
+        <td style="font-weight:600;color:var(--accent)"><%= i+1 %>º</td>
+        <td><%= p.nome %></td>
+        <td><%= p.qtd_vendida %></td>
+        <td style="font-weight:600;color:var(--success)"><%= fmtVal(p.faturamento) %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+
+<!-- 8. POSIÇÃO DE ESTOQUE -->
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-box-seam"></i> 8. Posição de Estoque</div>
+  <div class="ct-row"><span class="ct-row-label">Total de produtos cadastrados</span><span class="ct-row-val"><%= estoque.total_produtos %></span></div>
+  <div class="ct-row"><span class="ct-row-label">Itens em estoque</span><span class="ct-row-val"><%= estoque.total_itens %></span></div>
+  <div class="ct-row"><span class="ct-row-label">Valor do estoque (custo)</span><span class="ct-row-val" style="color:var(--accent)"><%= fmtVal(estoque.valor_estoque) %></span></div>
+  <div class="ct-row"><span class="ct-row-label">Produtos abaixo do mínimo</span><span class="ct-row-val" style="color:<%= Number(estoque.abaixo_minimo) > 0 ? 'var(--warning)' : 'var(--text-muted)' %>"><%= estoque.abaixo_minimo %></span></div>
+</div>
+
+<!-- 9. EVOLUÇÃO MENSAL (só anual) -->
+<% if (tipo === 'anual' && evolMensal.length) { %>
+<div class="ct-section">
+  <div class="ct-section-title"><i class="bi bi-graph-up-arrow"></i> 9. Evolução Mensal</div>
+  <table class="ct-table">
+    <thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Resultado</th></tr></thead>
+    <tbody>
+      <% let acumRec = 0, acumDesp = 0; evolMensal.forEach(e => {
+        const rec = Number(e.receitas); const desp = Number(e.despesas); const res = rec - desp;
+        acumRec += rec; acumDesp += desp;
+        const [a, m2] = e.mes.split('-');
+      %>
+      <tr>
+        <td style="font-weight:600"><%= mesesNome[Number(m2)-1] %></td>
+        <td style="color:var(--success)"><%= fmtVal(rec) %></td>
+        <td style="color:var(--danger)"><%= fmtVal(desp) %></td>
+        <td style="font-weight:700;color:<%= res >= 0 ? 'var(--success)' : 'var(--danger)' %>"><%= fmtVal(res) %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+    <tfoot>
+      <tr style="border-top:2px solid var(--border);font-weight:800">
+        <td>TOTAL</td>
+        <td style="color:var(--success)"><%= fmtVal(acumRec) %></td>
+        <td style="color:var(--danger)"><%= fmtVal(acumDesp) %></td>
+        <td style="color:<%= (acumRec-acumDesp) >= 0 ? 'var(--success)' : 'var(--danger)' %>"><%= fmtVal(acumRec - acumDesp) %></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+<% } %>
+
+<!-- 10. EXTRATO DETALHADO -->
+<div class="ct-grid">
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-arrow-up-circle text-success"></i> <%= tipo === 'anual' ? '10a' : '9a' %>. Extrato de Receitas <span class="total" style="color:var(--success)"><%= contasReceber.length %> lançamentos</span></div>
+    <% if (contasReceber.length) { %>
+    <div style="max-height:300px;overflow-y:auto">
+    <table class="ct-table">
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead>
+      <tbody>
+        <% contasReceber.forEach(c => { %>
+        <tr>
+          <td><%= fmtData(c.data_pagamento) %></td>
+          <td><%= c.descricao %></td>
+          <td><small><%= c.categoria || '-' %></small></td>
+          <td style="font-weight:600;color:var(--success)"><%= fmtVal(c.valor) %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } else { %>
+    <div class="ct-row"><span class="ct-row-label" style="color:var(--text-muted)">Sem receitas</span></div>
+    <% } %>
+  </div>
+  <div class="ct-section">
+    <div class="ct-section-title"><i class="bi bi-arrow-down-circle text-danger"></i> <%= tipo === 'anual' ? '10b' : '9b' %>. Extrato de Despesas <span class="total" style="color:var(--danger)"><%= contasPagar.length %> lançamentos</span></div>
+    <% if (contasPagar.length) { %>
+    <div style="max-height:300px;overflow-y:auto">
+    <table class="ct-table">
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead>
+      <tbody>
+        <% contasPagar.forEach(c => { %>
+        <tr>
+          <td><%= fmtData(c.data_pagamento) %></td>
+          <td><%= c.descricao %></td>
+          <td><small><%= c.categoria || '-' %></small></td>
+          <td style="font-weight:600;color:var(--danger)"><%= fmtVal(c.valor) %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } else { %>
+    <div class="ct-row"><span class="ct-row-label" style="color:var(--text-muted)">Sem despesas</span></div>
+    <% } %>
+  </div>
+</div>
+
+<!-- Rodapé relatório -->
+<div style="text-align:center;padding:16px;font-size:0.72rem;color:var(--text-muted);border-top:1px solid var(--border);margin-top:12px">
+  Relatório gerado automaticamente pelo sistema Ferreira's Cell · <%= label %> · <%= agora.toLocaleDateString('pt-BR') %> <%= agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) %>
+</div>
+
+<%- include('../partials/footer') %>
