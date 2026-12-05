@@ -53,13 +53,31 @@
           </div>
         </div>
         <div class="mb-2">
-          <label class="form-label">Pagamento</label>
-          <select id="formaPagamento" class="form-select">
-            <option value="Dinheiro">Dinheiro</option>
-            <option value="Pix">Pix</option>
-            <option value="Cartão Débito">Cartão Débito</option>
-            <option value="Cartão Crédito">Cartão Crédito</option>
-          </select>
+          <label class="form-label">Pagamento 1</label>
+          <div class="d-flex gap-2 align-items-center">
+            <select id="formaPagamento" class="form-select">
+              <option value="Dinheiro">Dinheiro</option>
+              <option value="Pix">Pix</option>
+              <option value="Cartão Débito">Cartão Débito</option>
+              <option value="Cartão Crédito">Cartão Crédito</option>
+            </select>
+            <input type="number" id="valorPagamento1" class="form-control" placeholder="Valor" step="0.01" min="0" style="width:110px">
+          </div>
+        </div>
+        <div class="mb-2" id="pagamento2Box" style="display:none">
+          <label class="form-label">Pagamento 2</label>
+          <div class="d-flex gap-2 align-items-center">
+            <select id="formaPagamento2" class="form-select">
+              <option value="Dinheiro">Dinheiro</option>
+              <option value="Pix">Pix</option>
+              <option value="Cartão Débito">Cartão Débito</option>
+              <option value="Cartão Crédito">Cartão Crédito</option>
+            </select>
+            <span id="valorPagamento2" class="text-muted" style="white-space:nowrap;font-size:0.82rem;min-width:90px"></span>
+          </div>
+        </div>
+        <div class="mb-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="btnDividir" onclick="toggleDividir()"><i class="bi bi-scissors"></i> Dividir pagamento</button>
         </div>
         <button id="btnFinalizar" class="btn btn-success w-100" disabled><i class="bi bi-check-circle"></i> Finalizar Venda</button>
       </div>
@@ -161,16 +179,55 @@ document.querySelectorAll('.btn-brinde').forEach(btn => {
   });
 });
 
+let dividido = false;
+function toggleDividir() {
+  dividido = !dividido;
+  document.getElementById('pagamento2Box').style.display = dividido ? '' : 'none';
+  document.getElementById('btnDividir').innerHTML = dividido ? '<i class="bi bi-x-circle"></i> Pagamento único' : '<i class="bi bi-scissors"></i> Dividir pagamento';
+  const v1 = document.getElementById('valorPagamento1');
+  if (dividido) {
+    v1.placeholder = 'Valor 1ª forma';
+    atualizarRestante();
+  } else {
+    v1.value = '';
+    v1.placeholder = 'Valor';
+  }
+}
+function getTotal() {
+  return carrinho.reduce((s, i) => s + i.preco * i.quantidade, 0);
+}
+function atualizarRestante() {
+  if (!dividido) return;
+  const total = getTotal();
+  const v1 = Number(document.getElementById('valorPagamento1').value) || 0;
+  const rest = Math.max(0, total - v1);
+  document.getElementById('valorPagamento2').textContent = 'R$ ' + rest.toFixed(2);
+}
+document.getElementById('valorPagamento1').addEventListener('input', atualizarRestante);
+
 document.getElementById('btnFinalizar').addEventListener('click', async function() {
   if (!carrinho.length) return;
-  if (!confirm('Finalizar venda?')) return;
+  const total = getTotal();
+  const forma1 = document.getElementById('formaPagamento').value;
+  let pagamentos;
+  if (dividido) {
+    const v1 = Number(document.getElementById('valorPagamento1').value);
+    if (!v1 || v1 <= 0 || v1 >= total) return alert('Informe um valor válido para a 1ª forma (menor que o total)');
+    const v2 = +(total - v1).toFixed(2);
+    const forma2 = document.getElementById('formaPagamento2').value;
+    pagamentos = [{ forma: forma1, valor: v1 }, { forma: forma2, valor: v2 }];
+  } else {
+    pagamentos = [{ forma: forma1, valor: total }];
+  }
+  if (!confirm('Finalizar venda de R$ ' + total.toFixed(2) + '?')) return;
   const itens = carrinho.map(i => ({ produto_id: i.produto_id, quantidade: i.quantidade }));
   const res = await fetch('/pdv/vender', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       cliente_id: document.getElementById('clienteVenda').value || null,
-      forma_pagamento: document.getElementById('formaPagamento').value,
+      forma_pagamento: forma1,
+      pagamentos: JSON.stringify(pagamentos),
       itens: JSON.stringify(itens)
     })
   });

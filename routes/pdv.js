@@ -9,12 +9,13 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/vender', async (req, res) => {
-  const { cliente_id, forma_pagamento, itens } = req.body;
+  const { cliente_id, forma_pagamento, pagamentos, itens } = req.body;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     let valorTotal = 0;
     const parsedItens = JSON.parse(itens);
+    const parsedPagamentos = pagamentos ? JSON.parse(pagamentos) : [{ forma: forma_pagamento, valor: null }];
 
     const { rows: [venda] } = await client.query(
       'INSERT INTO vendas (cliente_id, usuario_id, forma_pagamento) VALUES ($1,$2,$3) RETURNING id',
@@ -33,6 +34,8 @@ router.post('/vender', async (req, res) => {
 
     await client.query('UPDATE vendas SET valor_total=$1 WHERE id=$2', [valorTotal, venda.id]);
 
+    if (parsedPagamentos[0].valor === null) parsedPagamentos[0].valor = valorTotal;
+
     await client.query(
       "INSERT INTO contas (tipo,descricao,valor,data_vencimento,status,data_pagamento,categoria) VALUES ('receber',$1,$2,CURRENT_DATE,'pago',CURRENT_DATE,'Venda Balcão')",
       [`Venda #${venda.id}`, valorTotal]
@@ -40,8 +43,10 @@ router.post('/vender', async (req, res) => {
 
     const { rows: [caixaAberto] } = await client.query("SELECT id FROM caixa WHERE status='aberto' ORDER BY data_abertura DESC LIMIT 1");
     if (caixaAberto) {
-      await client.query('INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [caixaAberto.id, 'entrada', 'Venda balcão', `Venda #${venda.id}`, valorTotal, forma_pagamento, 'venda', venda.id]);
+      for (const pgto of parsedPagamentos) {
+        await client.query('INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [caixaAberto.id, 'entrada', 'Venda balcão', `Venda #${venda.id}`, pgto.valor, pgto.forma, 'venda', venda.id]);
+      }
     }
 
     await client.query('COMMIT');
