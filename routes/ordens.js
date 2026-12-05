@@ -173,7 +173,7 @@ router.post('/:id/pagamento', async (req, res) => {
     res.redirect(`/ordens/${req.params.id}`);
   } catch (err) {
     console.error('Erro ao registrar pagamento:', err);
-    res.status(500).json({ error: err.message, stack: err.stack });
+    res.redirect(`/ordens/${req.params.id}`);
   }
 });
 

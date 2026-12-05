@@ -153,4 +153,22 @@ app.use('/precos', authMiddleware, adminOnly, require('./routes/precos'));
 app.use('/agenda', authMiddleware, require('./routes/agenda'));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Ferreira's Cell rodando na porta ${PORT}`));
+
+(async () => {
+  try { await pool.query(`ALTER TABLE ordens_servico ADD COLUMN IF NOT EXISTS valor_pago NUMERIC(10,2) DEFAULT 0`); } catch (e) { console.error('Migration valor_pago:', e.message); }
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS os_pagamentos (
+        id SERIAL PRIMARY KEY,
+        ordem_id INT REFERENCES ordens_servico(id) ON DELETE CASCADE,
+        valor NUMERIC(10,2) NOT NULL,
+        forma_pagamento VARCHAR(30) NOT NULL,
+        tipo VARCHAR(20) DEFAULT 'pagamento',
+        observacoes TEXT,
+        criado_em TIMESTAMP DEFAULT NOW()
+      )
+    `);
+  } catch (e) { console.error('Migration os_pagamentos:', e.message); }
+
+  app.listen(PORT, () => console.log(`Ferreira's Cell rodando na porta ${PORT}`));
+})();
