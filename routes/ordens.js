@@ -135,41 +135,46 @@ router.post('/:id/status', async (req, res) => {
 });
 
 router.post('/:id/pagamento', async (req, res) => {
-  const { valor, forma_pagamento, observacoes } = req.body;
-  const pgtoValor = Number(valor);
-  if (!pgtoValor || pgtoValor <= 0) return res.redirect(`/ordens/${req.params.id}`);
+  try {
+    const { valor, forma_pagamento, observacoes } = req.body;
+    const pgtoValor = Number(valor);
+    if (!pgtoValor || pgtoValor <= 0) return res.redirect(`/ordens/${req.params.id}`);
 
-  const { rows: [os] } = await pool.query('SELECT * FROM ordens_servico WHERE id=$1', [req.params.id]);
-  if (!os) return res.redirect('/ordens');
+    const { rows: [os] } = await pool.query('SELECT * FROM ordens_servico WHERE id=$1', [req.params.id]);
+    if (!os) return res.redirect('/ordens');
 
-  const totalOS = Number(os.valor_total || 0);
-  const pago = Number(os.valor_pago || 0);
-  const restanteAtual = totalOS - pago;
-  const valorPagar = Math.min(pgtoValor, restanteAtual);
-  if (valorPagar <= 0) return res.redirect(`/ordens/${req.params.id}`);
+    const totalOS = Number(os.valor_total || 0);
+    const pago = Number(os.valor_pago || 0);
+    const restanteAtual = totalOS - pago;
+    const valorPagar = Math.min(pgtoValor, restanteAtual);
+    if (valorPagar <= 0) return res.redirect(`/ordens/${req.params.id}`);
 
-  const novoPago = pago + valorPagar;
-  await pool.query('UPDATE ordens_servico SET valor_pago=$1, forma_pagamento=$2 WHERE id=$3', [novoPago, forma_pagamento, req.params.id]);
+    const novoPago = pago + valorPagar;
+    await pool.query('UPDATE ordens_servico SET valor_pago=$1, forma_pagamento=$2 WHERE id=$3', [novoPago, forma_pagamento, req.params.id]);
 
-  await pool.query(
-    "INSERT INTO os_pagamentos (ordem_id,valor,forma_pagamento,tipo,observacoes) VALUES ($1,$2,$3,'pagamento',$4)",
-    [req.params.id, valorPagar, forma_pagamento, observacoes || null]
-  );
-
-  await pool.query(
-    "INSERT INTO contas (tipo,descricao,valor,data_vencimento,status,data_pagamento,categoria) VALUES ('receber',$1,$2,CURRENT_DATE,'pago',CURRENT_DATE,'Ordem de Serviço')",
-    [`OS ${os.numero} - Pagamento`, valorPagar]
-  );
-
-  const { rows: [caixaAberto] } = await pool.query("SELECT id FROM caixa WHERE status='aberto' LIMIT 1");
-  if (caixaAberto) {
     await pool.query(
-      'INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [caixaAberto.id, 'entrada', 'Ordem de Serviço', `OS ${os.numero} - Pgto`, valorPagar, forma_pagamento, 'os', req.params.id]
+      "INSERT INTO os_pagamentos (ordem_id,valor,forma_pagamento,tipo,observacoes) VALUES ($1,$2,$3,'pagamento',$4)",
+      [req.params.id, valorPagar, forma_pagamento, observacoes || null]
     );
-  }
 
-  res.redirect(`/ordens/${req.params.id}`);
+    await pool.query(
+      "INSERT INTO contas (tipo,descricao,valor,data_vencimento,status,data_pagamento,categoria) VALUES ('receber',$1,$2,CURRENT_DATE,'pago',CURRENT_DATE,'Ordem de Serviço')",
+      [`OS ${os.numero} - Pagamento`, valorPagar]
+    );
+
+    const { rows: [caixaAberto] } = await pool.query("SELECT id FROM caixa WHERE status='aberto' LIMIT 1");
+    if (caixaAberto) {
+      await pool.query(
+        'INSERT INTO movimentacoes_caixa (caixa_id,tipo,categoria,descricao,valor,forma_pagamento,referencia_tipo,referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [caixaAberto.id, 'entrada', 'Ordem de Serviço', `OS ${os.numero} - Pgto`, valorPagar, forma_pagamento, 'os', req.params.id]
+      );
+    }
+
+    res.redirect(`/ordens/${req.params.id}`);
+  } catch (err) {
+    console.error('Erro ao registrar pagamento:', err);
+    res.redirect(`/ordens/${req.params.id}`);
+  }
 });
 
 router.post('/:id/pecas', async (req, res) => {
