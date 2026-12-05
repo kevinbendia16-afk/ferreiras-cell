@@ -1,26 +1,61 @@
 <%- include('../partials/header', { pageTitle: 'Agenda' }) %>
 <%
   const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const amanha = new Date(hoje); amanha.setDate(amanha.getDate()+1);
-  const semana = new Date(hoje); semana.setDate(semana.getDate()+7);
-
   const statusMap = {
-    aberta: { label: 'Aberta', color: 'warning', icon: 'folder2-open' },
-    aguardando_peca: { label: 'Ag. Peca', color: 'info', icon: 'hourglass-split' },
-    em_reparo: { label: 'Em Reparo', color: 'primary', icon: 'wrench-adjustable' },
-    pronto: { label: 'Pronto', color: 'success', icon: 'check-circle' }
+    aberta: { label: 'Aberta', color: '#ffab00', icon: 'folder2-open' },
+    aguardando_peca: { label: 'Ag. Peça', color: '#00bcd4', icon: 'hourglass-split' },
+    em_reparo: { label: 'Em Reparo', color: '#448aff', icon: 'wrench-adjustable' },
+    pronto: { label: 'Pronto', color: '#00e676', icon: 'check-circle' }
   };
 
-  // Calendar data
   const mesAtual = typeof mes !== 'undefined' ? Number(mes) : hoje.getMonth();
   const anoAtual = typeof ano !== 'undefined' ? Number(ano) : hoje.getFullYear();
   const primeiroDia = new Date(anoAtual, mesAtual, 1);
   const ultimoDia = new Date(anoAtual, mesAtual + 1, 0);
   const diasNoMes = ultimoDia.getDate();
-  const inicioSemana = primeiroDia.getDay(); // 0=dom
-  const meses = ['Janeiro','Fevereiro','Marco','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const inicioSemana = primeiroDia.getDay();
+  const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const diasSemana = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+  const diasSemanaAbr = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 
-  // Map OS by date
+  // Map OS por data
+  const osPorData = {};
+  ordens.forEach(o => {
+    if (!o.data_previsao) return;
+    const d = new Date(o.data_previsao);
+    const key = d.toISOString().slice(0,10);
+    if (!osPorData[key]) osPorData[key] = [];
+    osPorData[key].push(o);
+  });
+
+  // Dados do dia
+  const hojeKey = hoje.toISOString().slice(0,10);
+  const osHoje = osPorData[hojeKey] || [];
+
+  // Dados da semana (dom a sab da semana atual)
+  const domSemana = new Date(hoje);
+  domSemana.setDate(hoje.getDate() - hoje.getDay());
+  const diasDaSemana = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(domSemana);
+    d.setDate(domSemana.getDate() + i);
+    const key = d.toISOString().slice(0,10);
+    diasDaSemana.push({ data: d, key, nome: diasSemana[i], abr: diasSemanaAbr[i], os: osPorData[key] || [] });
+  }
+
+  // Listas de prioridade
+  const atrasadas = [], semData = [];
+  ordens.forEach(o => {
+    if (!o.data_previsao) { semData.push(o); return; }
+    const d = new Date(o.data_previsao); d.setHours(0,0,0,0);
+    if (d < hoje) atrasadas.push(o);
+  });
+
+  const mesAnterior = mesAtual === 0 ? 11 : mesAtual - 1;
+  const anoAnterior = mesAtual === 0 ? anoAtual - 1 : anoAtual;
+  const mesProximo = mesAtual === 11 ? 0 : mesAtual + 1;
+  const anoProximo = mesAtual === 11 ? anoAtual + 1 : anoAtual;
+
   const osPorDia = {};
   ordens.forEach(o => {
     if (!o.data_previsao) return;
@@ -31,159 +66,290 @@
       osPorDia[dia].push(o);
     }
   });
-
-  // Priority lists
-  const atrasadas = [], hojeLista = [], amanhaLista = [], semanaLista = [], futuras = [], semData = [];
-  ordens.forEach(o => {
-    if (!o.data_previsao) { semData.push(o); return; }
-    const d = new Date(o.data_previsao); d.setHours(0,0,0,0);
-    if (d < hoje) atrasadas.push(o);
-    else if (d.getTime() === hoje.getTime()) hojeLista.push(o);
-    else if (d.getTime() === amanha.getTime()) amanhaLista.push(o);
-    else if (d <= semana) semanaLista.push(o);
-    else futuras.push(o);
-  });
-
-  const mesAnterior = mesAtual === 0 ? 11 : mesAtual - 1;
-  const anoAnterior = mesAtual === 0 ? anoAtual - 1 : anoAtual;
-  const mesProximo = mesAtual === 11 ? 0 : mesAtual + 1;
-  const anoProximo = mesAtual === 11 ? anoAtual + 1 : anoAtual;
 %>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4><i class="bi bi-calendar3"></i> Agenda de Servicos</h4>
-  <a href="/ordens/nova" class="btn btn-success"><i class="bi bi-plus"></i> Nova OS</a>
+<style>
+  .agenda-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px; }
+  .agenda-title { font-size:1.3rem; font-weight:700; color:var(--text-heading); }
+  .agenda-title i { color:var(--accent); }
+  .view-tabs { display:flex; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .view-tab { padding:8px 20px; font-size:0.8rem; font-weight:600; cursor:pointer; border:none; background:transparent; color:var(--text-muted); transition:all 0.2s; }
+  .view-tab.active { background:var(--accent); color:#000; }
+  .view-tab:hover:not(.active) { color:var(--text-heading); background:rgba(255,255,255,0.05); }
+
+  /* Stats */
+  .agenda-stats { display:flex; gap:10px; margin-bottom:1rem; flex-wrap:wrap; }
+  .agenda-stat { flex:1; min-width:100px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:12px 16px; text-align:center; }
+  .agenda-stat-num { font-size:1.5rem; font-weight:800; line-height:1; }
+  .agenda-stat-label { font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; margin-top:4px; }
+
+  /* Day view */
+  .day-header { font-size:1.1rem; font-weight:700; color:var(--text-heading); margin-bottom:12px; }
+  .day-header small { font-weight:400; color:var(--text-muted); font-size:0.8rem; }
+  .os-card {
+    background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+    padding:14px 16px; margin-bottom:8px; display:flex; align-items:center; gap:14px;
+    text-decoration:none; color:var(--text); transition:all 0.15s; cursor:pointer;
+    border-left:4px solid transparent;
+  }
+  .os-card:hover { border-color:var(--accent); background:rgba(255,255,255,0.03); transform:translateX(2px); color:var(--text); }
+  .os-card-status { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .os-card-info { flex:1; min-width:0; }
+  .os-card-numero { font-weight:700; color:var(--accent); font-size:0.85rem; }
+  .os-card-cliente { font-weight:600; color:var(--text-heading); font-size:0.88rem; margin-left:8px; }
+  .os-card-aparelho { color:var(--text-muted); font-size:0.78rem; margin-top:2px; }
+  .os-card-meta { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .os-card-badge { font-size:0.68rem; padding:3px 8px; border-radius:6px; font-weight:600; }
+  .os-card-tecnico { font-size:0.72rem; color:var(--text-muted); }
+
+  /* Week view */
+  .week-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; margin-bottom:16px; }
+  .week-day {
+    background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+    padding:10px; min-height:140px;
+  }
+  .week-day.today { border-color:var(--accent); background:rgba(0,230,118,0.04); }
+  .week-day-header { text-align:center; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+  .week-day-name { font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; }
+  .week-day-num { font-size:1.2rem; font-weight:800; color:var(--text-heading); line-height:1.2; }
+  .week-day.today .week-day-num { color:var(--accent); }
+  .week-os {
+    display:block; font-size:0.68rem; padding:4px 6px; margin-bottom:3px; border-radius:5px;
+    text-decoration:none; color:var(--text); overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    transition:background 0.15s;
+  }
+  .week-os:hover { filter:brightness(1.3); color:var(--text); }
+  .week-os-more { font-size:0.62rem; color:var(--text-muted); text-align:center; }
+
+  /* Month calendar */
+  .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+  .cal-header { padding:8px; text-align:center; font-size:0.72rem; font-weight:700; color:var(--text-muted); background:var(--bg-card); text-transform:uppercase; }
+  .cal-cell { background:var(--bg-card); min-height:80px; padding:4px 6px; vertical-align:top; }
+  .cal-cell.empty { background:rgba(255,255,255,0.01); }
+  .cal-cell.today { background:rgba(0,230,118,0.06); }
+  .cal-cell-num { font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-bottom:3px; display:flex; justify-content:space-between; align-items:center; }
+  .cal-cell.today .cal-cell-num { color:var(--accent); font-weight:800; }
+  .cal-cell.past .cal-cell-num { opacity:0.5; }
+  .cal-os { display:block; font-size:0.6rem; padding:2px 4px; margin-bottom:2px; border-radius:3px; text-decoration:none; color:#fff; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .cal-os:hover { filter:brightness(1.2); color:#fff; }
+
+  /* Nav month */
+  .month-nav { display:flex; align-items:center; gap:12px; }
+  .month-nav-btn { background:var(--bg-card); border:1px solid var(--border); border-radius:8px; padding:6px 10px; color:var(--text-muted); cursor:pointer; transition:all 0.15s; text-decoration:none; }
+  .month-nav-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .month-label { font-size:1rem; font-weight:700; color:var(--text-heading); }
+
+  /* Atrasadas alert */
+  .alert-atrasadas { background:rgba(255,82,82,0.08); border:1px solid rgba(255,82,82,0.2); border-radius:var(--radius); padding:12px 16px; margin-bottom:12px; display:flex; align-items:center; gap:10px; }
+  .alert-atrasadas i { color:var(--danger); font-size:1.2rem; }
+  .alert-atrasadas-text { font-size:0.82rem; color:var(--danger); font-weight:600; }
+
+  .empty-state { text-align:center; padding:30px; color:var(--text-muted); }
+  .empty-state i { font-size:2rem; opacity:0.3; display:block; margin-bottom:8px; }
+
+  @media(max-width:768px) {
+    .week-grid { grid-template-columns:1fr; }
+    .week-day { min-height:auto; }
+    .agenda-stats { gap:6px; }
+    .agenda-stat { padding:8px 10px; }
+    .agenda-stat-num { font-size:1.1rem; }
+  }
+</style>
+
+<div class="agenda-header">
+  <div class="agenda-title"><i class="bi bi-calendar3"></i> Agenda de Serviços</div>
+  <div class="d-flex gap-2 align-items-center">
+    <div class="view-tabs">
+      <button class="view-tab active" onclick="switchView('dia')">Dia</button>
+      <button class="view-tab" onclick="switchView('semana')">Semana</button>
+      <button class="view-tab" onclick="switchView('mes')">Mês</button>
+    </div>
+    <a href="/ordens/nova" class="btn btn-sm btn-success"><i class="bi bi-plus"></i> Nova OS</a>
+  </div>
 </div>
 
-<!-- Resumo rápido -->
-<div class="row g-2 mb-3">
-  <div class="col-md-3">
-    <div class="card text-center" style="border-left:3px solid var(--danger, #dc3545)">
-      <div class="card-body py-2">
-        <div class="fs-4 fw-bold" style="color:var(--danger, #dc3545)"><%= atrasadas.length %></div>
-        <small class="text-muted">Atrasadas</small>
-      </div>
-    </div>
+<!-- Stats -->
+<div class="agenda-stats">
+  <div class="agenda-stat">
+    <div class="agenda-stat-num" style="color:var(--danger)"><%= atrasadas.length %></div>
+    <div class="agenda-stat-label">Atrasadas</div>
   </div>
-  <div class="col-md-3">
-    <div class="card text-center" style="border-left:3px solid var(--accent)">
-      <div class="card-body py-2">
-        <div class="fs-4 fw-bold" style="color:var(--accent)"><%= hojeLista.length %></div>
-        <small class="text-muted">Hoje</small>
-      </div>
-    </div>
+  <div class="agenda-stat">
+    <div class="agenda-stat-num" style="color:var(--accent)"><%= osHoje.length %></div>
+    <div class="agenda-stat-label">Hoje</div>
   </div>
-  <div class="col-md-3">
-    <div class="card text-center" style="border-left:3px solid var(--info, #0dcaf0)">
-      <div class="card-body py-2">
-        <div class="fs-4 fw-bold" style="color:var(--info, #0dcaf0)"><%= semanaLista.length + amanhaLista.length %></div>
-        <small class="text-muted">Esta Semana</small>
-      </div>
-    </div>
+  <div class="agenda-stat">
+    <div class="agenda-stat-num" style="color:var(--cyan, #00bcd4)"><%= diasDaSemana.reduce((s,d) => s + d.os.length, 0) %></div>
+    <div class="agenda-stat-label">Semana</div>
   </div>
-  <div class="col-md-3">
-    <div class="card text-center" style="border-left:3px solid var(--text-muted)">
-      <div class="card-body py-2">
-        <div class="fs-4 fw-bold"><%= ordens.length %></div>
-        <small class="text-muted">Total Pendentes</small>
-      </div>
-    </div>
+  <div class="agenda-stat">
+    <div class="agenda-stat-num" style="color:var(--text-heading)"><%= ordens.length %></div>
+    <div class="agenda-stat-label">Pendentes</div>
   </div>
 </div>
 
-<!-- Calendário -->
-<div class="card mb-3">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <a href="/agenda?mes=<%= mesAnterior %>&ano=<%= anoAnterior %>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-chevron-left"></i></a>
-    <strong><%= meses[mesAtual] %> <%= anoAtual %></strong>
-    <a href="/agenda?mes=<%= mesProximo %>&ano=<%= anoProximo %>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-chevron-right"></i></a>
-  </div>
-  <div class="card-body p-2">
-    <table class="table table-sm table-bordered mb-0" style="table-layout:fixed">
-      <thead>
-        <tr>
-          <% ['Dom','Seg','Ter','Qua','Qui','Sex','Sab'].forEach(d => { %>
-          <th class="text-center text-muted" style="font-size:0.75rem;padding:4px"><%= d %></th>
-          <% }) %>
-        </tr>
-      </thead>
-      <tbody>
-        <% let diaAtual = 1; const totalCells = Math.ceil((diasNoMes + inicioSemana) / 7) * 7; %>
-        <% for (let i = 0; i < totalCells; i++) { %>
-        <% if (i % 7 === 0) { %><tr><% } %>
-        <%
-          const eDia = i >= inicioSemana && diaAtual <= diasNoMes;
-          const dia = eDia ? diaAtual : 0;
-          const osNoDia = eDia ? (osPorDia[dia] || []) : [];
-          const eHoje = eDia && dia === hoje.getDate() && mesAtual === hoje.getMonth() && anoAtual === hoje.getFullYear();
-          const dataCheck = eDia ? new Date(anoAtual, mesAtual, dia) : null;
-          const ePassado = dataCheck && dataCheck < hoje;
-          if (eDia) diaAtual++;
-        %>
-        <td style="height:70px;vertical-align:top;padding:2px 4px;<%= eHoje ? 'background:rgba(0,230,118,0.08);border-color:var(--accent)' : '' %>">
-          <% if (eDia) { %>
-          <div class="d-flex justify-content-between align-items-center">
-            <small class="<%= eHoje ? 'fw-bold' : 'text-muted' %>" style="<%= eHoje ? 'color:var(--accent)' : '' %>"><%= dia %></small>
-            <% if (osNoDia.length) { %><span class="badge bg-<%= ePassado && osNoDia.some(o => o.status !== 'pronto') ? 'danger' : 'success' %>" style="font-size:0.6rem"><%= osNoDia.length %></span><% } %>
-          </div>
-          <% osNoDia.slice(0, 2).forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
-          <a href="/ordens/<%= o.id %>" class="d-block text-decoration-none" style="font-size:0.6rem;line-height:1.2;margin-top:1px;padding:1px 3px;border-radius:3px;background:var(--bg-input);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--text)">
-            <i class="bi bi-<%= st.icon %>" style="color:var(--accent);font-size:0.55rem"></i> <%= o.cliente_nome ? o.cliente_nome.split(' ')[0] : '' %>
-          </a>
-          <% }) %>
-          <% if (osNoDia.length > 2) { %><small class="text-muted" style="font-size:0.55rem">+<%= osNoDia.length - 2 %> mais</small><% } %>
-          <% } %>
-        </td>
-        <% if (i % 7 === 6) { %></tr><% } %>
-        <% } %>
-      </tbody>
-    </table>
-  </div>
+<% if (atrasadas.length) { %>
+<div class="alert-atrasadas">
+  <i class="bi bi-exclamation-triangle-fill"></i>
+  <span class="alert-atrasadas-text"><%= atrasadas.length %> OS atrasada<%= atrasadas.length > 1 ? 's' : '' %></span>
 </div>
+<% } %>
 
-<!-- Lista por prioridade -->
-<h5 class="mb-3"><i class="bi bi-list-task"></i> Por Prioridade</h5>
-
-<%
-  function renderGroup(title, icon, color, items) {
-%>
-<% if (items.length) { %>
-<div class="card mb-3">
-  <div class="card-header d-flex align-items-center gap-2 py-2">
-    <i class="bi bi-<%= icon %>"></i>
-    <strong style="font-size:0.9rem"><%= title %></strong>
-    <span class="badge bg-<%= color %> ms-auto"><%= items.length %></span>
+<!-- ===== VIEW: DIA ===== -->
+<div id="view-dia">
+  <div class="day-header">
+    <i class="bi bi-calendar-check" style="color:var(--accent)"></i>
+    Hoje — <%= diasSemana[hoje.getDay()] %>, <%= hoje.getDate() %> de <%= meses[hoje.getMonth()] %>
+    <small>(<%= osHoje.length %> OS)</small>
   </div>
-  <div class="list-group list-group-flush">
-    <% items.forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
-    <a href="/ordens/<%= o.id %>" class="list-group-item list-group-item-action py-2" style="background:var(--bg-card);border-color:var(--border)">
-      <div class="d-flex justify-content-between align-items-center">
-        <div>
-          <strong class="text-success" style="font-size:0.85rem"><%= o.numero %></strong>
-          <span class="ms-2" style="font-size:0.85rem"><%= o.cliente_nome %></span>
-          <span class="text-muted ms-2" style="font-size:0.8rem"><%= o.aparelho_marca %> <%= o.aparelho_modelo %></span>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <span class="badge bg-<%= st.color %>" style="font-size:0.7rem"><i class="bi bi-<%= st.icon %>"></i> <%= st.label %></span>
-          <% if (o.data_previsao) { %><small class="text-muted" style="font-size:0.75rem"><%= new Date(o.data_previsao).toLocaleDateString('pt-BR') %></small><% } %>
-          <% if (o.tecnico_nome) { %><small class="text-muted" style="font-size:0.75rem"><i class="bi bi-person"></i> <%= o.tecnico_nome %></small><% } %>
-        </div>
+
+  <% if (osHoje.length) { %>
+    <% osHoje.forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
+    <a href="/ordens/<%= o.id %>" class="os-card" style="border-left-color:<%= st.color %>">
+      <div class="os-card-status" style="background:<%= st.color %>"></div>
+      <div class="os-card-info">
+        <div><span class="os-card-numero"><%= o.numero %></span><span class="os-card-cliente"><%= o.cliente_nome %></span></div>
+        <div class="os-card-aparelho"><i class="bi bi-phone"></i> <%= o.aparelho_marca %> <%= o.aparelho_modelo %> <% if(o.defeito_relatado) { %>— <%= o.defeito_relatado.substring(0,50) %><% } %></div>
+      </div>
+      <div class="os-card-meta">
+        <span class="os-card-badge" style="background:<%= st.color %>20;color:<%= st.color %>"><i class="bi bi-<%= st.icon %>"></i> <%= st.label %></span>
+        <% if(o.tecnico_nome) { %><span class="os-card-tecnico"><i class="bi bi-person"></i> <%= o.tecnico_nome %></span><% } %>
       </div>
     </a>
     <% }) %>
+  <% } else { %>
+    <div class="empty-state"><i class="bi bi-calendar-check"></i>Nenhuma OS para hoje</div>
+  <% } %>
+
+  <% if (atrasadas.length) { %>
+  <div class="day-header" style="margin-top:20px"><i class="bi bi-exclamation-triangle" style="color:var(--danger)"></i> Atrasadas</div>
+  <% atrasadas.forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
+  <a href="/ordens/<%= o.id %>" class="os-card" style="border-left-color:var(--danger)">
+    <div class="os-card-status" style="background:var(--danger)"></div>
+    <div class="os-card-info">
+      <div><span class="os-card-numero"><%= o.numero %></span><span class="os-card-cliente"><%= o.cliente_nome %></span></div>
+      <div class="os-card-aparelho"><i class="bi bi-phone"></i> <%= o.aparelho_marca %> <%= o.aparelho_modelo %></div>
+    </div>
+    <div class="os-card-meta">
+      <span class="os-card-badge" style="background:rgba(255,82,82,0.15);color:var(--danger)"><%= new Date(o.data_previsao).toLocaleDateString('pt-BR') %></span>
+      <span class="os-card-badge" style="background:<%= st.color %>20;color:<%= st.color %>"><%= st.label %></span>
+    </div>
+  </a>
+  <% }) %>
+  <% } %>
+
+  <% if (semData.length) { %>
+  <div class="day-header" style="margin-top:20px"><i class="bi bi-question-circle" style="color:var(--text-muted)"></i> Sem Previsão</div>
+  <% semData.forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
+  <a href="/ordens/<%= o.id %>" class="os-card" style="border-left-color:var(--text-muted)">
+    <div class="os-card-status" style="background:var(--text-muted)"></div>
+    <div class="os-card-info">
+      <div><span class="os-card-numero"><%= o.numero %></span><span class="os-card-cliente"><%= o.cliente_nome %></span></div>
+      <div class="os-card-aparelho"><i class="bi bi-phone"></i> <%= o.aparelho_marca %> <%= o.aparelho_modelo %></div>
+    </div>
+    <div class="os-card-meta">
+      <span class="os-card-badge" style="background:<%= st.color %>20;color:<%= st.color %>"><%= st.label %></span>
+    </div>
+  </a>
+  <% }) %>
+  <% } %>
+</div>
+
+<!-- ===== VIEW: SEMANA ===== -->
+<div id="view-semana" style="display:none">
+  <div class="day-header">
+    <i class="bi bi-calendar-week" style="color:var(--accent)"></i>
+    Semana de <%= diasDaSemana[0].data.getDate() %> a <%= diasDaSemana[6].data.getDate() %> de <%= meses[diasDaSemana[6].data.getMonth()] %>
+  </div>
+  <div class="week-grid">
+    <% diasDaSemana.forEach(dia => {
+      const eHoje = dia.data.getTime() === hoje.getTime();
+    %>
+    <div class="week-day<%= eHoje ? ' today' : '' %>">
+      <div class="week-day-header">
+        <div class="week-day-name"><%= dia.abr %></div>
+        <div class="week-day-num"><%= dia.data.getDate() %></div>
+      </div>
+      <% if (dia.os.length) { %>
+        <% dia.os.slice(0,4).forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
+        <a href="/ordens/<%= o.id %>" class="week-os" style="background:<%= st.color %>18;border-left:3px solid <%= st.color %>">
+          <strong><%= o.cliente_nome ? o.cliente_nome.split(' ')[0] : '' %></strong><br>
+          <span style="opacity:0.7"><%= o.aparelho_modelo || '' %></span>
+        </a>
+        <% }) %>
+        <% if (dia.os.length > 4) { %>
+        <div class="week-os-more">+<%= dia.os.length - 4 %> mais</div>
+        <% } %>
+      <% } else { %>
+        <div style="text-align:center;padding:10px;opacity:0.2"><i class="bi bi-calendar-x" style="font-size:1.2rem"></i></div>
+      <% } %>
+    </div>
+    <% }) %>
   </div>
 </div>
-<% } %>
-<% } %>
 
-<% renderGroup('Atrasadas', 'exclamation-triangle-fill', 'danger', atrasadas) %>
-<% renderGroup('Hoje', 'calendar-check', 'warning', hojeLista) %>
-<% renderGroup('Amanha', 'calendar-event', 'info', amanhaLista) %>
-<% renderGroup('Esta Semana', 'calendar-week', 'primary', semanaLista) %>
-<% renderGroup('Proximas', 'calendar3', 'secondary', futuras) %>
-<% renderGroup('Sem Previsao', 'question-circle', 'secondary', semData) %>
+<!-- ===== VIEW: MÊS ===== -->
+<div id="view-mes" style="display:none">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="month-nav">
+      <a href="/agenda?mes=<%= mesAnterior %>&ano=<%= anoAnterior %>" class="month-nav-btn"><i class="bi bi-chevron-left"></i></a>
+      <span class="month-label"><%= meses[mesAtual] %> <%= anoAtual %></span>
+      <a href="/agenda?mes=<%= mesProximo %>&ano=<%= anoProximo %>" class="month-nav-btn"><i class="bi bi-chevron-right"></i></a>
+    </div>
+  </div>
+  <div class="cal-grid">
+    <% diasSemanaAbr.forEach(d => { %>
+    <div class="cal-header"><%= d %></div>
+    <% }) %>
+    <%
+      let diaAtual = 1;
+      const totalCells = Math.ceil((diasNoMes + inicioSemana) / 7) * 7;
+      for (let i = 0; i < totalCells; i++) {
+        const eDia = i >= inicioSemana && diaAtual <= diasNoMes;
+        const dia = eDia ? diaAtual : 0;
+        const osNoDia = eDia ? (osPorDia[dia] || []) : [];
+        const eHoje = eDia && dia === hoje.getDate() && mesAtual === hoje.getMonth() && anoAtual === hoje.getFullYear();
+        const dataCheck = eDia ? new Date(anoAtual, mesAtual, dia) : null;
+        const ePassado = dataCheck && dataCheck < hoje;
+        if (eDia) diaAtual++;
+    %>
+    <div class="cal-cell<%= !eDia ? ' empty' : '' %><%= eHoje ? ' today' : '' %><%= ePassado ? ' past' : '' %>">
+      <% if (eDia) { %>
+      <div class="cal-cell-num">
+        <span><%= dia %></span>
+        <% if (osNoDia.length) { %><span style="font-size:0.6rem;padding:1px 5px;border-radius:4px;background:<%= ePassado && osNoDia.some(o=>o.status!=='pronto') ? 'var(--danger)' : 'var(--accent)' %>;color:#000;font-weight:700"><%= osNoDia.length %></span><% } %>
+      </div>
+      <% osNoDia.slice(0,3).forEach(o => { const st = statusMap[o.status] || statusMap.aberta; %>
+      <a href="/ordens/<%= o.id %>" class="cal-os" style="background:<%= st.color %>cc" title="<%= o.numero %> - <%= o.cliente_nome %>">
+        <%= o.cliente_nome ? o.cliente_nome.split(' ')[0] : o.numero %>
+      </a>
+      <% }) %>
+      <% if (osNoDia.length > 3) { %><div style="font-size:0.55rem;color:var(--text-muted);text-align:center">+<%= osNoDia.length - 3 %></div><% } %>
+      <% } %>
+    </div>
+    <% } %>
+  </div>
+</div>
 
 <% if (!ordens.length) { %>
-<div class="card"><div class="card-body text-center text-muted py-5"><i class="bi bi-calendar-check" style="font-size:3rem;opacity:0.3"></i><p class="mt-2">Nenhuma OS pendente</p></div></div>
+<div class="empty-state" style="margin-top:30px"><i class="bi bi-calendar-check"></i>Nenhuma OS pendente na agenda</div>
 <% } %>
+
+<script>
+function switchView(view) {
+  document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('[id^="view-"]').forEach(v => v.style.display = 'none');
+  document.getElementById('view-' + view).style.display = '';
+  event.target.classList.add('active');
+  localStorage.setItem('agenda-view', view);
+}
+// Restore saved view
+const saved = localStorage.getItem('agenda-view');
+if (saved && document.getElementById('view-' + saved)) {
+  document.querySelectorAll('.view-tab').forEach(t => { t.classList.remove('active'); if(t.textContent.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'') === saved) t.classList.add('active'); });
+  document.querySelectorAll('[id^="view-"]').forEach(v => v.style.display = 'none');
+  document.getElementById('view-' + saved).style.display = '';
+}
+</script>
+
 <%- include('../partials/footer') %>
