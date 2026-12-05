@@ -155,7 +155,10 @@ app.use('/agenda', authMiddleware, require('./routes/agenda'));
 const PORT = process.env.PORT || 5000;
 
 (async () => {
-  try { await pool.query(`ALTER TABLE ordens_servico ADD COLUMN IF NOT EXISTS valor_pago NUMERIC(10,2) DEFAULT 0`); } catch (e) { console.error('Migration valor_pago:', e.message); }
+  try {
+    await pool.query(`ALTER TABLE ordens_servico ADD COLUMN IF NOT EXISTS valor_pago NUMERIC(10,2) DEFAULT 0`);
+    await pool.query(`UPDATE ordens_servico SET valor_pago = GREATEST(valor_pago, COALESCE(valor_sinal, 0)) WHERE valor_pago < COALESCE(valor_sinal, 0)`);
+  } catch (e) { console.error('Migration valor_pago:', e.message); }
   try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS os_pagamentos (
