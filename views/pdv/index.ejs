@@ -163,7 +163,7 @@ document.querySelectorAll('.btn-brinde').forEach(btn => {
   btn.addEventListener('click', async function() {
     const id = this.dataset.id, nome = this.dataset.nome, estoque = Number(this.dataset.estoque);
     if (estoque <= 0) return alert('Sem estoque');
-    if (!confirm('Dar "' + nome + '" como brinde? Desconta do estoque sem cobrar.')) return;
+    this.disabled = true;
     const res = await fetch('/pdv/brinde', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -171,10 +171,13 @@ document.querySelectorAll('.btn-brinde').forEach(btn => {
     });
     const data = await res.json();
     if (data.ok) {
-      alert('Brinde registrado: ' + data.produto + ' (' + data.quantidade + ' un)');
-      location.reload();
+      this.dataset.estoque = estoque - 1;
+      const estoqueCell = this.closest('tr').querySelectorAll('td')[2];
+      estoqueCell.textContent = estoque - 1;
+      this.disabled = false;
     } else {
       alert('Erro: ' + data.error);
+      this.disabled = false;
     }
   });
 });
