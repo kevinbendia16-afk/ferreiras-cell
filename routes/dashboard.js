@@ -18,6 +18,7 @@ router.get('/', async (req, res) => {
       pool.query("SELECT COUNT(*) as total FROM ordens_servico WHERE status='entregue' AND criado_em::date BETWEEN $1 AND $2", [mesInicio, mesFim]),
       pool.query("SELECT COALESCE(AVG(valor_total),0) as media FROM ordens_servico WHERE status='entregue' AND valor_total > 0 AND criado_em::date BETWEEN $1 AND $2", [mesInicio, mesFim])
     ]);
+
     const [ultimasOS, osAtrasadas, osProntas] = await Promise.all([
       pool.query(`SELECT os.*, c.nome as cliente_nome FROM ordens_servico os
         LEFT JOIN clientes c ON os.cliente_id=c.id ORDER BY os.criado_em DESC LIMIT 10`),
@@ -28,6 +29,25 @@ router.get('/', async (req, res) => {
       pool.query(`SELECT os.numero, os.id, c.nome as cliente_nome, os.aparelho_marca, os.aparelho_modelo, c.telefone
         FROM ordens_servico os LEFT JOIN clientes c ON os.cliente_id=c.id
         WHERE os.status='pronto' ORDER BY os.criado_em DESC LIMIT 5`)
+    ]);
+
+    // Data for charts (each in its own try/catch so one failure doesn't break all)
+    const safeQuery = async (sql) => { try { return (await pool.query(sql)).rows; } catch(e) { console.error('Chart query error:', e.message); return []; } };
+
+    const [chartFat7d, chartStatus, chartPgto, chartTop, chartMensal] = await Promise.all([
+      safeQuery(`SELECT d::date as dia, COALESCE(SUM(c.valor),0) as total
+        FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, '1 day') d
+        LEFT JOIN contas c ON c.tipo='receber' AND c.status='pago' AND c.data_pagamento = d::date
+        GROUP BY d::date ORDER BY d::date`),
+      safeQuery(`SELECT status, COUNT(*) as total FROM ordens_servico GROUP BY status`),
+      safeQuery(`SELECT forma_pagamento, COUNT(*) as total, SUM(valor) as soma
+        FROM os_pagamentos GROUP BY forma_pagamento ORDER BY soma DESC`),
+      safeQuery(`SELECT aparelho_marca, COUNT(*) as total FROM ordens_servico
+        GROUP BY aparelho_marca ORDER BY total DESC LIMIT 5`),
+      safeQuery(`SELECT DATE_TRUNC('month', criado_em) as mes, COUNT(*) as total,
+        COALESCE(SUM(CASE WHEN status='entregue' THEN valor_total ELSE 0 END),0) as faturado
+        FROM ordens_servico WHERE criado_em >= NOW() - INTERVAL '6 months'
+        GROUP BY DATE_TRUNC('month', criado_em) ORDER BY mes`)
     ]);
 
     res.render('dashboard/index', {
@@ -43,11 +63,18 @@ router.get('/', async (req, res) => {
       },
       ultimasOS: ultimasOS.rows,
       osAtrasadas: osAtrasadas.rows,
-      osProntas: osProntas.rows
+      osProntas: osProntas.rows,
+      charts: {
+        faturamento7d: chartFat7d,
+        osPorStatus: chartStatus,
+        formasPgto: chartPgto,
+        topServicos: chartTop,
+        osMensal: chartMensal
+      }
     });
   } catch (err) {
     console.error(err);
-    res.render('dashboard/index', { stats: {}, ultimasOS: [], osAtrasadas: [], osProntas: [] });
+    res.render('dashboard/index', { stats: {}, ultimasOS: [], osAtrasadas: [], osProntas: [], charts: {} });
   }
 });
 
