@@ -74,11 +74,13 @@ router.get('/:id', async (req, res) => {
     const { rows: [os] } = await pool.query(`SELECT os.*, c.nome as cliente_nome, c.telefone as cliente_telefone, u.nome as tecnico_nome
       FROM ordens_servico os LEFT JOIN clientes c ON os.cliente_id=c.id LEFT JOIN usuarios u ON os.tecnico_id=u.id WHERE os.id=$1`, [req.params.id]);
     if (!os) return res.redirect('/ordens');
-    const { rows: pecas } = await pool.query(`SELECT op.*, p.nome as produto_nome FROM os_pecas op JOIN produtos p ON op.produto_id=p.id WHERE op.ordem_id=$1`, [req.params.id]);
+    const { rows: allPecas } = await pool.query(`SELECT op.*, p.nome as produto_nome FROM os_pecas op JOIN produtos p ON op.produto_id=p.id WHERE op.ordem_id=$1`, [req.params.id]);
+    const pecas = allPecas.filter(p => !p.brinde);
+    const brindes = allPecas.filter(p => p.brinde);
     const { rows: produtos } = await pool.query("SELECT id, nome, preco_venda, estoque_atual FROM produtos WHERE estoque_atual > 0 ORDER BY nome");
     let pagamentos = [];
     try { const r = await pool.query('SELECT * FROM os_pagamentos WHERE ordem_id=$1 ORDER BY criado_em', [req.params.id]); pagamentos = r.rows; } catch(e) {}
-    res.render('ordens/show', { os, pecas, produtos, pagamentos });
+    res.render('ordens/show', { os, pecas, brindes, produtos, pagamentos });
   } catch (err) {
     console.error('Erro ao carregar OS:', err);
     res.redirect('/ordens');
@@ -219,6 +221,25 @@ router.post('/:id/pecas', async (req, res) => {
   const { rows: pecasOS } = await pool.query('SELECT COALESCE(SUM(subtotal),0) as total_venda, COALESCE(SUM(preco_custo*quantidade),0) as total_custo FROM os_pecas WHERE ordem_id=$1', [req.params.id]);
   await pool.query('UPDATE ordens_servico SET valor_pecas=$1, custo_pecas=$2, valor_total=valor_servico+$1 WHERE id=$3', [pecasOS[0].total_venda, pecasOS[0].total_custo, req.params.id]);
   res.redirect(`/ordens/${req.params.id}`);
+});
+
+router.post('/:id/brinde', async (req, res) => {
+  try {
+    const { produto_id, quantidade } = req.body;
+    const qtd = Number(quantidade) || 1;
+    const { rows: [prod] } = await pool.query('SELECT nome, preco_custo, estoque_atual FROM produtos WHERE id=$1', [produto_id]);
+    if (!prod || prod.estoque_atual < qtd) {
+      return res.redirect(`/ordens/${req.params.id}?error=Estoque insuficiente`);
+    }
+    const custoUnit = Number(prod.preco_custo || 0);
+    await pool.query('INSERT INTO os_pecas (ordem_id,produto_id,quantidade,preco_unitario,preco_custo,subtotal,brinde) VALUES ($1,$2,$3,0,$4,0,true)',
+      [req.params.id, produto_id, qtd, custoUnit]);
+    await pool.query('UPDATE produtos SET estoque_atual=estoque_atual-$1 WHERE id=$2', [qtd, produto_id]);
+    res.redirect(`/ordens/${req.params.id}`);
+  } catch (err) {
+    console.error('Erro ao adicionar brinde:', err);
+    res.redirect(`/ordens/${req.params.id}`);
+  }
 });
 
 router.post('/:id/pecas/:pecaId/remover', async (req, res) => {

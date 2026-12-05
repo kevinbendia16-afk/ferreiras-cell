@@ -259,4 +259,58 @@
     <% } %>
   </div>
 </div>
+
+<!-- Brindes -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-gift"></i> Brindes</span>
+    <span class="badge bg-info"><%= (typeof brindes !== 'undefined' ? brindes : []).length %> item(ns)</span>
+  </div>
+  <div class="card-body">
+    <% const brList = typeof brindes !== 'undefined' ? brindes : []; %>
+    <% if (brList.length) { %>
+    <table class="table table-sm mb-3">
+      <thead><tr><th>Produto</th><th>Qtd</th><th></th></tr></thead>
+      <tbody>
+        <% brList.forEach(b => { %>
+        <tr>
+          <td><i class="bi bi-gift text-info me-1"></i> <%= b.produto_nome %></td>
+          <td><%= b.quantidade %></td>
+          <td>
+            <% if (!['entregue','cancelada'].includes(os.status)) { %>
+            <form method="POST" action="/ordens/<%= os.id %>/pecas/<%= b.id %>/remover" style="display:inline" onsubmit="return confirm('Remover brinde? Volta ao estoque.')">
+              <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+            <% } %>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } else { %>
+    <p class="text-muted text-center mb-3">Nenhum brinde adicionado</p>
+    <% } %>
+
+    <% if (!['entregue','cancelada'].includes(os.status)) { %>
+    <form method="POST" action="/ordens/<%= os.id %>/brinde" class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label">Dar Brinde</label>
+        <select name="produto_id" class="form-select" required>
+          <option value="">Selecione o produto...</option>
+          <% produtos.forEach(p => { %>
+          <option value="<%= p.id %>"><%= p.nome %> (est: <%= p.estoque_atual %>)</option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Qtd</label>
+        <input type="number" name="quantidade" class="form-control" value="1" min="1" required>
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-info"><i class="bi bi-gift"></i> Adicionar Brinde</button>
+      </div>
+    </form>
+    <% } %>
+  </div>
+</div>
 <%- include('../partials/footer') %>

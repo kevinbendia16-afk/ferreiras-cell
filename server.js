@@ -151,6 +151,7 @@ app.use('/vendas', authMiddleware, require('./routes/vendas'));
 app.use('/configuracoes', authMiddleware, adminOnly, require('./routes/configuracoes'));
 app.use('/precos', authMiddleware, adminOnly, require('./routes/precos'));
 app.use('/agenda', authMiddleware, require('./routes/agenda'));
+app.use('/relatorios', authMiddleware, require('./routes/relatorios'));
 
 const PORT = process.env.PORT || 5000;
 
@@ -172,6 +173,9 @@ const PORT = process.env.PORT || 5000;
       )
     `);
   } catch (e) { console.error('Migration os_pagamentos:', e.message); }
+  try {
+    await pool.query(`ALTER TABLE os_pecas ADD COLUMN IF NOT EXISTS brinde BOOLEAN DEFAULT false`);
+  } catch (e) { console.error('Migration brinde:', e.message); }
 
   app.listen(PORT, () => console.log(`Ferreira's Cell rodando na porta ${PORT}`));
 })();

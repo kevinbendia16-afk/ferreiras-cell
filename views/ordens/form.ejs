@@ -45,17 +45,15 @@
     <% } %>
     <div class="col-md-3"><label class="form-label">Mao de Obra (R$)</label><input type="number" name="valor_servico" class="form-control" step="0.01" min="0" value="<%= os ? os.valor_servico||0 : 0 %>"></div>
     <div class="col-md-3"><label class="form-label">Sinal (R$)</label><input type="number" name="valor_sinal" class="form-control" step="0.01" min="0" value="<%= os ? os.valor_sinal||0 : 0 %>" placeholder="Entrada do cliente"></div>
-    <% if (os && os.id) { %>
     <div class="col-md-3">
-      <label class="form-label">Forma Pagamento</label>
+      <label class="form-label">Forma Pagamento <%= os && os.id ? '' : '(sinal)' %></label>
       <select name="forma_pagamento" class="form-select">
         <option value="">-</option>
-        <% ['Dinheiro','Pix','Cartao Debito','Cartao Credito'].forEach(f => { %>
+        <% ['Dinheiro','Pix','Cartão Débito','Cartão Crédito'].forEach(f => { %>
         <option value="<%= f %>" <%= os && os.forma_pagamento===f?'selected':'' %>><%= f %></option>
         <% }) %>
       </select>
     </div>
-    <% } %>
     <div class="col-12"><label class="form-label">Observacoes</label><textarea name="observacoes" class="form-control" rows="2"><%= os ? os.observacoes||'' : '' %></textarea></div>
   </div>
   <div class="mt-3">
