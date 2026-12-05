@@ -1,0 +1,190 @@
+<%- include('../partials/header', { pageTitle: 'DRE' }) %>
+
+<style>
+  .dre-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.2rem; flex-wrap:wrap; gap:10px; }
+  .dre-title { font-size:1.4rem; font-weight:700; color:var(--text-heading); }
+  .dre-title i { color:var(--accent); }
+  .dre-table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+  .dre-table td, .dre-table th { padding:10px 16px; }
+  .dre-section { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:16px; }
+  .dre-section-title { padding:12px 16px; font-weight:700; font-size:0.82rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); border-bottom:1px solid var(--border); }
+  .dre-row { display:flex; justify-content:space-between; padding:8px 16px; border-bottom:1px solid rgba(255,255,255,0.03); font-size:0.85rem; }
+  .dre-row:last-child { border-bottom:none; }
+  .dre-row-label { color:var(--text-secondary); }
+  .dre-row-value { font-weight:600; color:var(--text-heading); min-width:100px; text-align:right; }
+  .dre-row-sub { padding-left:32px; }
+  .dre-row-sub .dre-row-label { color:var(--text-muted); font-size:0.8rem; }
+  .dre-row-sub .dre-row-value { font-weight:500; color:var(--text-secondary); font-size:0.8rem; }
+  .dre-total { background:rgba(0,200,83,0.06); border-top:2px solid var(--accent); }
+  .dre-total .dre-row-label { font-weight:700; color:var(--text-heading); font-size:0.9rem; }
+  .dre-total .dre-row-value { font-weight:800; font-size:0.95rem; }
+  .dre-total-neg { background:rgba(255,82,82,0.06); border-top:2px solid var(--danger); }
+  .dre-total-neg .dre-row-value { color:var(--danger)!important; }
+  .dre-subtotal { background:rgba(255,255,255,0.02); border-top:1px dashed var(--border); }
+  .dre-subtotal .dre-row-label { font-weight:600; color:var(--text-heading); }
+  .dre-subtotal .dre-row-value { font-weight:700; }
+  .margin-badge { display:inline-block; padding:2px 10px; border-radius:20px; font-size:0.72rem; font-weight:700; margin-left:8px; }
+  .margin-pos { background:rgba(0,200,83,0.15); color:var(--success); }
+  .margin-neg { background:rgba(255,82,82,0.15); color:var(--danger); }
+  .dre-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .dre-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; }
+  .dre-card-title { font-size:0.78rem; font-weight:700; color:var(--text-heading); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .dre-card-title i { color:var(--accent); }
+  .cat-row { display:flex; justify-content:space-between; align-items:center; padding:5px 0; font-size:0.8rem; border-bottom:1px solid rgba(255,255,255,0.03); }
+  .cat-row:last-child { border-bottom:none; }
+  .cat-bar { height:6px; border-radius:3px; margin-top:3px; }
+  .evo-chart { display:flex; align-items:flex-end; gap:6px; height:120px; padding-top:10px; }
+  .evo-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .evo-bars { display:flex; gap:2px; align-items:flex-end; width:100%; justify-content:center; }
+  .evo-bar { width:45%; border-radius:3px 3px 0 0; min-height:2px; }
+  .evo-bar-rec { background:linear-gradient(180deg,var(--accent),rgba(0,200,83,0.3)); }
+  .evo-bar-desp { background:linear-gradient(180deg,var(--danger),rgba(255,82,82,0.3)); }
+  .evo-label { font-size:0.6rem; color:var(--text-muted); }
+  @media(max-width:768px){ .dre-grid{grid-template-columns:1fr;} }
+</style>
+
+<div class="dre-header">
+  <div class="dre-title"><i class="bi bi-file-earmark-spreadsheet"></i> DRE - Demonstração do Resultado</div>
+  <form class="d-flex gap-2 align-items-center">
+    <input type="month" name="mes" class="form-control form-control-sm" value="<%= mes %>" style="width:160px" onchange="this.form.submit()">
+  </form>
+</div>
+
+<!-- DRE Principal -->
+<div class="dre-section">
+  <div class="dre-section-title"><i class="bi bi-arrow-up-circle text-success"></i> Receita Bruta</div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-tools"></i> Ordens de Serviço</span>
+    <span class="dre-row-value">R$ <%= rOS.toFixed(2) %></span>
+  </div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-cart3"></i> Vendas Balcão (PDV)</span>
+    <span class="dre-row-value">R$ <%= rVendas.toFixed(2) %></span>
+  </div>
+  <% if (rOutras > 0) { %>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-plus-circle"></i> Outras Receitas</span>
+    <span class="dre-row-value">R$ <%= rOutras.toFixed(2) %></span>
+  </div>
+  <% } %>
+  <div class="dre-row dre-subtotal">
+    <span class="dre-row-label">= RECEITA BRUTA</span>
+    <span class="dre-row-value" style="color:var(--success)">R$ <%= receitaBruta.toFixed(2) %></span>
+  </div>
+</div>
+
+<div class="dre-section">
+  <div class="dre-section-title"><i class="bi bi-dash-circle text-warning"></i> (-) Custos Variáveis</div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-cpu"></i> Peças usadas em OS</span>
+    <span class="dre-row-value" style="color:var(--warning)">R$ <%= cPecas.toFixed(2) %></span>
+  </div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-bag"></i> Compras de Estoque</span>
+    <span class="dre-row-value" style="color:var(--warning)">R$ <%= cCompras.toFixed(2) %></span>
+  </div>
+  <div class="dre-row dre-subtotal">
+    <span class="dre-row-label">= LUCRO BRUTO <span class="margin-badge <%= margemBruta >= 0 ? 'margin-pos' : 'margin-neg' %>">Margem: <%= margemBruta.toFixed(1) %>%</span></span>
+    <span class="dre-row-value" style="color:<%= lucroBruto >= 0 ? 'var(--success)' : 'var(--danger)' %>">R$ <%= lucroBruto.toFixed(2) %></span>
+  </div>
+</div>
+
+<div class="dre-section">
+  <div class="dre-section-title"><i class="bi bi-dash-circle text-danger"></i> (-) Despesas Operacionais</div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-building"></i> Custos Fixos (aluguel, energia, etc.)</span>
+    <span class="dre-row-value" style="color:var(--danger)">R$ <%= dFixas.toFixed(2) %></span>
+  </div>
+  <div class="dre-row dre-row-sub">
+    <span class="dre-row-label"><i class="bi bi-receipt"></i> Outras Despesas Pagas</span>
+    <span class="dre-row-value" style="color:var(--danger)">R$ <%= dPagar.toFixed(2) %></span>
+  </div>
+  <div class="dre-row dre-subtotal">
+    <span class="dre-row-label">= Total Despesas Operacionais</span>
+    <span class="dre-row-value" style="color:var(--danger)">R$ <%= despesaOperacional.toFixed(2) %></span>
+  </div>
+</div>
+
+<div class="dre-section">
+  <div class="dre-row <%= resultadoLiquido >= 0 ? 'dre-total' : 'dre-total dre-total-neg' %>">
+    <span class="dre-row-label">
+      <i class="bi bi-trophy"></i> RESULTADO LÍQUIDO
+      <span class="margin-badge <%= margemLiquida >= 0 ? 'margin-pos' : 'margin-neg' %>">Margem Líq: <%= margemLiquida.toFixed(1) %>%</span>
+    </span>
+    <span class="dre-row-value" style="color:<%= resultadoLiquido >= 0 ? 'var(--success)' : 'var(--danger)' %>; font-size:1.1rem;">
+      R$ <%= resultadoLiquido.toFixed(2) %>
+    </span>
+  </div>
+</div>
+
+<!-- Detalhamento + Evolução -->
+<div class="dre-grid">
+  <div class="dre-card">
+    <div class="dre-card-title"><i class="bi bi-arrow-up-circle"></i> Receitas por Categoria</div>
+    <% if (receitasPorCat.length) {
+      const maxRec = Math.max(...receitasPorCat.map(r => Number(r.total)));
+    %>
+      <% receitasPorCat.forEach(r => { %>
+      <div class="cat-row">
+        <span style="color:var(--text-secondary)"><%= r.categoria || 'Sem categoria' %></span>
+        <span style="font-weight:600;color:var(--success)">R$ <%= Number(r.total).toFixed(2) %></span>
+      </div>
+      <div class="cat-bar" style="width:<%= (Number(r.total)/maxRec*100) %>%; background:linear-gradient(90deg,var(--accent),rgba(0,200,83,0.2));"></div>
+      <% }) %>
+    <% } else { %>
+      <p class="text-muted text-center py-3">Sem receitas no período</p>
+    <% } %>
+  </div>
+
+  <div class="dre-card">
+    <div class="dre-card-title"><i class="bi bi-arrow-down-circle"></i> Despesas por Categoria</div>
+    <% if (despesasPorCat.length) {
+      const maxDesp = Math.max(...despesasPorCat.map(r => Number(r.total)));
+    %>
+      <% despesasPorCat.forEach(r => { %>
+      <div class="cat-row">
+        <span style="color:var(--text-secondary)"><%= r.categoria || 'Sem categoria' %></span>
+        <span style="font-weight:600;color:var(--danger)">R$ <%= Number(r.total).toFixed(2) %></span>
+      </div>
+      <div class="cat-bar" style="width:<%= (Number(r.total)/maxDesp*100) %>%; background:linear-gradient(90deg,var(--danger),rgba(255,82,82,0.2));"></div>
+      <% }) %>
+    <% } else { %>
+      <p class="text-muted text-center py-3">Sem despesas no período</p>
+    <% } %>
+  </div>
+</div>
+
+<!-- Evolução 6 meses -->
+<div class="dre-card">
+  <div class="dre-card-title"><i class="bi bi-graph-up-arrow"></i> Evolução Mensal (6 meses)</div>
+  <% if (evolucao.length) {
+    const maxEvo = Math.max(...evolucao.map(e => Math.max(Number(e.receitas), Number(e.despesas))), 1);
+    const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  %>
+  <div class="evo-chart">
+    <% evolucao.forEach(e => {
+      const rec = Number(e.receitas);
+      const desp = Number(e.despesas);
+      const pRec = rec / maxEvo * 100;
+      const pDesp = desp / maxEvo * 100;
+      const [a, m2] = e.mes.split('-');
+    %>
+    <div class="evo-col">
+      <div class="evo-bars" style="height:90px">
+        <div class="evo-bar evo-bar-rec" style="height:<%= Math.max(pRec, 2) %>%" title="Receita: R$ <%= rec.toFixed(2) %>"></div>
+        <div class="evo-bar evo-bar-desp" style="height:<%= Math.max(pDesp, 2) %>%" title="Despesa: R$ <%= desp.toFixed(2) %>"></div>
+      </div>
+      <div class="evo-label"><%= meses[Number(m2)-1] %></div>
+    </div>
+    <% }) %>
+  </div>
+  <div class="d-flex justify-content-center gap-3 mt-2" style="font-size:0.7rem">
+    <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent);margin-right:4px"></span>Receitas</span>
+    <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--danger);margin-right:4px"></span>Despesas</span>
+  </div>
+  <% } else { %>
+    <p class="text-muted text-center py-3">Sem dados</p>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

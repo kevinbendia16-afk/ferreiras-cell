@@ -247,4 +247,82 @@ router.get('/relatorios', async (req, res) => {
   });
 });
 
+// ─── DRE ───
+router.get('/dre', async (req, res) => {
+  const mes = req.query.mes || new Date().toISOString().slice(0, 7);
+  const [ano, m] = mes.split('-').map(Number);
+  const inicio = mes + '-01';
+  const fim = new Date(ano, m, 0).toISOString().slice(0, 10);
+
+  const safeQuery = async (sql, params) => {
+    try { return (await pool.query(sql, params)).rows; } catch(e) { console.error('DRE query error:', e.message); return []; }
+  };
+
+  const [
+    receitaOS, receitaVendas, receitaOutras,
+    custosPecasOS, custosCompras,
+    despesasFixas, despesasPagar,
+    receitasPorCat, despesasPorCat,
+    evolucao
+  ] = await Promise.all([
+    safeQuery("SELECT COALESCE(SUM(valor),0) as total FROM contas WHERE tipo='receber' AND status='pago' AND categoria IN ('Ordem de Serviço','Sinal OS') AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT COALESCE(SUM(valor),0) as total FROM contas WHERE tipo='receber' AND status='pago' AND categoria='Venda Balcão' AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT COALESCE(SUM(valor),0) as total FROM contas WHERE tipo='receber' AND status='pago' AND categoria NOT IN ('Ordem de Serviço','Sinal OS','Venda Balcão') AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT COALESCE(SUM(op.preco_custo * op.quantidade),0) as total FROM os_pecas op JOIN ordens_servico os ON op.ordem_id=os.id WHERE os.status='entregue' AND op.brinde=false AND os.criado_em::date BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT COALESCE(SUM(valor_total),0) as total FROM compras WHERE status='pago' AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT COALESCE(SUM(valor),0) as total FROM custos_fixos WHERE ativo=true", []),
+    safeQuery("SELECT COALESCE(SUM(valor),0) as total FROM contas WHERE tipo='pagar' AND status='pago' AND categoria NOT IN ('Compra Estoque') AND data_pagamento BETWEEN $1 AND $2", [inicio, fim]),
+    safeQuery("SELECT categoria, SUM(valor) as total FROM contas WHERE tipo='receber' AND status='pago' AND data_pagamento BETWEEN $1 AND $2 GROUP BY categoria ORDER BY total DESC", [inicio, fim]),
+    safeQuery("SELECT categoria, SUM(valor) as total FROM contas WHERE tipo='pagar' AND status='pago' AND data_pagamento BETWEEN $1 AND $2 GROUP BY categoria ORDER BY total DESC", [inicio, fim]),
+    safeQuery(`SELECT to_char(d.mes, 'YYYY-MM') as mes,
+      COALESCE(r.total, 0) as receitas, COALESCE(d2.total, 0) as despesas
+      FROM generate_series(
+        date_trunc('month', $1::date) - interval '5 months',
+        date_trunc('month', $1::date),
+        '1 month'
+      ) d(mes)
+      LEFT JOIN LATERAL (
+        SELECT SUM(valor) as total FROM contas WHERE tipo='receber' AND status='pago'
+        AND data_pagamento >= d.mes AND data_pagamento < d.mes + interval '1 month'
+      ) r ON true
+      LEFT JOIN LATERAL (
+        SELECT SUM(valor) as total FROM contas WHERE tipo='pagar' AND status='pago'
+        AND data_pagamento >= d.mes AND data_pagamento < d.mes + interval '1 month'
+      ) d2 ON true
+      ORDER BY d.mes`, [inicio])
+  ]);
+
+  const rOS = Number(receitaOS[0]?.total || 0);
+  const rVendas = Number(receitaVendas[0]?.total || 0);
+  const rOutras = Number(receitaOutras[0]?.total || 0);
+  const receitaBruta = rOS + rVendas + rOutras;
+
+  const cPecas = Number(custosPecasOS[0]?.total || 0);
+  const cCompras = Number(custosCompras[0]?.total || 0);
+  const custoVariavel = cPecas + cCompras;
+
+  const lucroBruto = receitaBruta - custoVariavel;
+
+  const dFixas = Number(despesasFixas[0]?.total || 0);
+  const dPagar = Number(despesasPagar[0]?.total || 0);
+  const despesaOperacional = dFixas + dPagar;
+
+  const resultadoLiquido = lucroBruto - despesaOperacional;
+
+  const margemBruta = receitaBruta > 0 ? (lucroBruto / receitaBruta * 100) : 0;
+  const margemLiquida = receitaBruta > 0 ? (resultadoLiquido / receitaBruta * 100) : 0;
+
+  res.render('financeiro/dre', {
+    mes,
+    receitaBruta, rOS, rVendas, rOutras,
+    custoVariavel, cPecas, cCompras,
+    lucroBruto,
+    despesaOperacional, dFixas, dPagar,
+    resultadoLiquido,
+    margemBruta, margemLiquida,
+    receitasPorCat, despesasPorCat,
+    evolucao
+  });
+});
+
 module.exports = router;
