@@ -21,7 +21,8 @@
     transition: var(--transition);
     position: relative; overflow: hidden;
   }
-  .kpi:hover { border-color: var(--border-hover); transform: translateY(-2px); box-shadow: var(--accent-glow); }
+  .kpi:hover { border-color: var(--border-hover); transform: translateY(-2px); box-shadow: var(--accent-glow); cursor: pointer; }
+  a.kpi { text-decoration: none; color: inherit; }
   .kpi-icon {
     width: 42px; height: 42px; border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
@@ -155,68 +156,68 @@
 
 <!-- KPIs -->
 <div class="kpi-grid">
-  <div class="kpi">
+  <a href="/ordens" class="kpi">
     <div class="kpi-icon blue"><i class="bi bi-tools"></i></div>
     <div>
       <div class="kpi-val"><%= stats.osAbertas || 0 %></div>
       <div class="kpi-label">OS em Andamento</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/ordens" class="kpi">
     <div class="kpi-icon purple"><i class="bi bi-calendar-check"></i></div>
     <div>
       <div class="kpi-val"><%= stats.osHoje || 0 %></div>
       <div class="kpi-label">Entradas Hoje</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/financeiro" class="kpi">
     <div class="kpi-icon green"><i class="bi bi-currency-dollar"></i></div>
     <div>
       <div class="kpi-val">R$ <%= Number(stats.faturamentoHoje || 0).toFixed(2) %></div>
       <div class="kpi-label">Faturamento Hoje</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/financeiro" class="kpi">
     <div class="kpi-icon green"><i class="bi bi-graph-up-arrow"></i></div>
     <div>
       <div class="kpi-val">R$ <%= Number(stats.faturamentoMes || 0).toFixed(2) %></div>
       <div class="kpi-label">Faturamento Mês</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/ordens" class="kpi">
     <div class="kpi-icon cyan"><i class="bi bi-check2-circle"></i></div>
     <div>
       <div class="kpi-val"><%= stats.osEntregues || 0 %></div>
       <div class="kpi-label">Entregas no Mês</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/financeiro/relatorios" class="kpi">
     <div class="kpi-icon purple"><i class="bi bi-bullseye"></i></div>
     <div>
       <div class="kpi-val">R$ <%= Number(stats.ticketMedio || 0).toFixed(2) %></div>
       <div class="kpi-label">Ticket Médio</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/estoque/reposicao" class="kpi">
     <div class="kpi-icon orange"><i class="bi bi-exclamation-triangle"></i></div>
     <div>
       <div class="kpi-val"><%= stats.estoqueBaixo || 0 %></div>
       <div class="kpi-label">Estoque Baixo</div>
     </div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a href="/clientes" class="kpi">
     <div class="kpi-icon cyan"><i class="bi bi-people"></i></div>
     <div>
       <div class="kpi-val"><%= stats.totalClientes || 0 %></div>
       <div class="kpi-label">Clientes</div>
     </div>
-  </div>
+  </a>
 </div>
 
 <!-- Charts Row 1: Faturamento 7d + OS por Status -->
 <div class="chart-grid">
   <div class="chart-card">
-    <div class="chart-title"><i class="bi bi-bar-chart-fill"></i> Faturamento - Últimos 7 dias</div>
+    <a href="/financeiro" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-bar-chart-fill"></i> Faturamento - Últimos 7 dias</a>
     <% if (c.faturamento7d && c.faturamento7d.length) {
       const maxVal = Math.max(...c.faturamento7d.map(d => Number(d.total)), 1);
       const dias = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -241,7 +242,7 @@
   </div>
 
   <div class="chart-card">
-    <div class="chart-title"><i class="bi bi-pie-chart-fill"></i> OS por Status</div>
+    <a href="/ordens" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-pie-chart-fill"></i> OS por Status</a>
     <% if (c.osPorStatus && c.osPorStatus.length) {
       const totalOS = c.osPorStatus.reduce((s, r) => s + Number(r.total), 0);
       let offset = 0;
@@ -279,7 +280,7 @@
 <!-- Charts Row 2: Top Marcas + Formas de Pagamento -->
 <div class="chart-grid-half">
   <div class="chart-card">
-    <div class="chart-title"><i class="bi bi-phone"></i> Top Marcas Atendidas</div>
+    <a href="/ordens" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-phone"></i> Top Marcas Atendidas</a>
     <% if (c.topServicos && c.topServicos.length) {
       const maxS = Math.max(...c.topServicos.map(s => Number(s.total)), 1);
     %>
@@ -299,7 +300,7 @@
   </div>
 
   <div class="chart-card">
-    <div class="chart-title"><i class="bi bi-credit-card"></i> Formas de Pagamento</div>
+    <a href="/vendas" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-credit-card"></i> Formas de Pagamento</a>
     <% if (c.formasPgto && c.formasPgto.length) { %>
     <div class="pgto-list">
       <% c.formasPgto.forEach(p => {
@@ -325,7 +326,7 @@
 <!-- OS Mensal Chart -->
 <% if (c.osMensal && c.osMensal.length > 1) { %>
 <div class="chart-card mb-3">
-  <div class="chart-title"><i class="bi bi-calendar-range"></i> Evolução Mensal</div>
+  <a href="/financeiro/dre" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-calendar-range"></i> Evolução Mensal</a>
   <% const maxM = Math.max(...c.osMensal.map(m => Number(m.total)), 1);
      const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   %>
@@ -348,22 +349,22 @@
 <!-- Pagamentos OS -->
 <div class="chart-grid-half">
   <div class="chart-card">
-    <div class="chart-title"><i class="bi bi-wallet2"></i> Resumo de Pagamentos</div>
+    <a href="/financeiro/contas" class="chart-title" style="text-decoration:none;color:inherit"><i class="bi bi-wallet2"></i> Resumo de Pagamentos</a>
     <div style="display:flex;flex-direction:column;gap:14px">
-      <div style="display:flex;align-items:center;gap:12px;padding:12px;background:rgba(0,200,83,0.08);border-radius:10px">
+      <a href="/financeiro/contas?tipo=receber&status=pago" style="display:flex;align-items:center;gap:12px;padding:12px;background:rgba(0,200,83,0.08);border-radius:10px;text-decoration:none;color:inherit;transition:filter 0.15s" onmouseover="this.style.filter='brightness(1.1)'" onmouseout="this.style.filter=''">
         <div class="kpi-icon green"><i class="bi bi-check-circle-fill"></i></div>
         <div style="flex:1">
           <div style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;font-weight:600">Total Recebido</div>
           <div style="font-size:1.3rem;font-weight:800;color:var(--success)">R$ <%= Number(stats.totalRecebido || 0).toFixed(2) %></div>
         </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:12px;padding:12px;background:rgba(255,171,0,0.08);border-radius:10px">
+      </a>
+      <a href="/financeiro/contas?tipo=receber&status=pendente" style="display:flex;align-items:center;gap:12px;padding:12px;background:rgba(255,171,0,0.08);border-radius:10px;text-decoration:none;color:inherit;transition:filter 0.15s" onmouseover="this.style.filter='brightness(1.1)'" onmouseout="this.style.filter=''">
         <div class="kpi-icon orange"><i class="bi bi-clock-fill"></i></div>
         <div style="flex:1">
           <div style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;font-weight:600">A Receber</div>
           <div style="font-size:1.3rem;font-weight:800;color:var(--warning)">R$ <%= Number(stats.totalAReceber || 0).toFixed(2) %></div>
         </div>
-      </div>
+      </a>
       <% const tr = Number(stats.totalRecebido||0), ta = Number(stats.totalAReceber||0), pctR = tr+ta > 0 ? (tr/(tr+ta)*100) : 0; %>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--text-muted);margin-bottom:4px">
