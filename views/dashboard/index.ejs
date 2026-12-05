@@ -1,153 +1,417 @@
 <%- include('../partials/header', { pageTitle: 'Dashboard' }) %>
-
 <%
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const statusLabels = { aberta:'Abertas', aguardando_peca:'Ag. Peça', em_reparo:'Em Reparo', pronto:'Prontas', entregue:'Entregues', cancelada:'Canceladas' };
+  const statusColors = { aberta:'#ffab00', aguardando_peca:'#40c4ff', em_reparo:'#448aff', pronto:'#00e676', entregue:'#00c853', cancelada:'#ff5252' };
+  const c = typeof charts !== 'undefined' ? charts : {};
 %>
 
-<div class="greeting"><%= greeting %>, <strong><%= user.nome %></strong></div>
-<div class="greeting-sub"><%= new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long', year:'numeric'}) %></div>
+<style>
+  .dash-greeting { font-size: 1.6rem; font-weight: 700; color: var(--text-heading); margin-bottom: 2px; }
+  .dash-greeting span { color: var(--accent); }
+  .dash-sub { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.2rem; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-bottom: 1.2rem; }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px 14px;
+    display: flex; align-items: center; gap: 12px;
+    transition: var(--transition);
+    position: relative; overflow: hidden;
+  }
+  .kpi:hover { border-color: var(--border-hover); transform: translateY(-2px); box-shadow: var(--accent-glow); }
+  .kpi-icon {
+    width: 42px; height: 42px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; flex-shrink: 0;
+  }
+  .kpi-icon.green { background: var(--success-bg); color: var(--success); }
+  .kpi-icon.blue { background: rgba(68,138,255,0.12); color: var(--blue); }
+  .kpi-icon.purple { background: rgba(179,136,255,0.12); color: var(--purple); }
+  .kpi-icon.orange { background: var(--warning-bg); color: var(--warning); }
+  .kpi-icon.cyan { background: rgba(24,255,255,0.12); color: var(--cyan); }
+  .kpi-icon.red { background: var(--danger-bg); color: var(--danger); }
+  .kpi-val { font-size: 1.35rem; font-weight: 800; color: var(--text-heading); line-height: 1.1; }
+  .kpi-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+  .kpi-trend { font-size: 0.65rem; font-weight: 600; margin-top: 2px; }
+  .kpi-trend.up { color: var(--success); }
+  .kpi-trend.down { color: var(--danger); }
 
-<div class="quick-actions">
+  .chart-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .chart-grid-half { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .chart-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    min-height: 260px;
+  }
+  .chart-title {
+    font-size: 0.8rem; font-weight: 700; color: var(--text-heading);
+    margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .chart-title i { color: var(--accent); font-size: 0.9rem; }
+
+  .bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 160px; padding-top: 10px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .bar {
+    width: 100%; border-radius: 6px 6px 2px 2px;
+    background: linear-gradient(180deg, var(--accent) 0%, rgba(0,200,83,0.4) 100%);
+    min-height: 4px; transition: height 0.6s ease;
+    position: relative;
+  }
+  .bar:hover { filter: brightness(1.2); }
+  .bar-label { font-size: 0.6rem; color: var(--text-muted); font-weight: 600; }
+  .bar-value { font-size: 0.6rem; color: var(--text-secondary); font-weight: 700; }
+
+  .donut-wrap { display: flex; align-items: center; justify-content: center; gap: 20px; }
+  .donut-legend { display: flex; flex-direction: column; gap: 6px; }
+  .donut-item { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-secondary); }
+  .donut-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .donut-item-val { font-weight: 700; color: var(--text-heading); margin-left: auto; min-width: 24px; text-align: right; }
+
+  .alert-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .alert-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .alert-card-head {
+    padding: 10px 14px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.8rem; font-weight: 700;
+    border-bottom: 1px solid var(--border);
+  }
+  .alert-card-head .badge { margin-left: auto; }
+  .alert-item {
+    display: flex; align-items: center; padding: 8px 14px; gap: 10px;
+    border-bottom: 1px solid var(--border);
+    text-decoration: none; color: var(--text);
+    transition: background 0.15s;
+    font-size: 0.78rem;
+  }
+  .alert-item:last-child { border-bottom: none; }
+  .alert-item:hover { background: var(--bg-card-hover); }
+  .alert-item .os-num { color: var(--accent); font-weight: 700; min-width: 90px; }
+  .alert-item .os-info { flex: 1; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .recent-table { margin-bottom: 0; }
+  .recent-table thead th { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .rank-list { list-style: none; padding: 0; margin: 0; }
+  .rank-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 0;
+    border-bottom: 1px solid var(--border); font-size: 0.8rem;
+  }
+  .rank-item:last-child { border-bottom: none; }
+  .rank-num { width: 22px; height: 22px; border-radius: 6px; background: var(--accent-muted); color: var(--accent); font-weight: 800; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; }
+  .rank-bar-bg { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .rank-bar-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.6s ease; }
+  .rank-val { font-weight: 700; color: var(--text-heading); font-size: 0.75rem; min-width: 20px; text-align: right; }
+
+  .pgto-list { display: flex; flex-direction: column; gap: 8px; }
+  .pgto-item { display: flex; align-items: center; gap: 10px; }
+  .pgto-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+  .pgto-icon.pix { background: rgba(0,200,83,0.12); color: #00c853; }
+  .pgto-icon.din { background: rgba(255,171,0,0.12); color: #ffab00; }
+  .pgto-icon.deb { background: rgba(68,138,255,0.12); color: #448aff; }
+  .pgto-icon.cred { background: rgba(179,136,255,0.12); color: #b388ff; }
+  .pgto-info { flex: 1; }
+  .pgto-name { font-size: 0.78rem; font-weight: 600; color: var(--text-heading); }
+  .pgto-count { font-size: 0.65rem; color: var(--text-muted); }
+  .pgto-val { font-size: 0.85rem; font-weight: 700; color: var(--accent); }
+
+  @media (max-width: 768px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kpi { padding: 12px 10px; gap: 8px; }
+    .kpi-icon { width: 36px; height: 36px; font-size: 1rem; }
+    .kpi-val { font-size: 1.1rem; }
+    .chart-grid, .chart-grid-half, .alert-cards { grid-template-columns: 1fr; }
+    .bar-chart { height: 120px; }
+    .donut-wrap { flex-direction: column; }
+    .dash-greeting { font-size: 1.3rem; }
+  }
+  @media (max-width: 480px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .kpi { padding: 10px 8px; gap: 6px; }
+    .kpi-icon { width: 30px; height: 30px; font-size: 0.85rem; border-radius: 8px; }
+    .kpi-val { font-size: 0.95rem; }
+    .kpi-label { font-size: 0.6rem; }
+  }
+</style>
+
+<div class="dash-greeting"><%= greeting %>, <span><%= user.nome %></span></div>
+<div class="dash-sub"><i class="bi bi-calendar3 me-1"></i><%= new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long', year:'numeric'}) %></div>
+
+<div class="quick-actions mb-3">
   <a href="/ordens/nova" class="quick-action-btn"><i class="bi bi-plus-circle"></i> Nova OS</a>
   <a href="/pdv" class="quick-action-btn"><i class="bi bi-cart3"></i> Vender</a>
   <a href="/clientes/novo" class="quick-action-btn"><i class="bi bi-person-plus"></i> Novo Cliente</a>
   <a href="/financeiro" class="quick-action-btn"><i class="bi bi-graph-up"></i> Financeiro</a>
 </div>
 
-<div class="row g-3 mb-4">
-  <div class="col-md col-6">
-    <div class="stat-card blue animate-in">
-      <i class="bi bi-tools stat-icon"></i>
-      <div class="stat-value"><%= stats.osAbertas || 0 %></div>
-      <div class="stat-label">OS Abertas</div>
+<!-- KPIs -->
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-icon blue"><i class="bi bi-tools"></i></div>
+    <div>
+      <div class="kpi-val"><%= stats.osAbertas || 0 %></div>
+      <div class="kpi-label">OS em Andamento</div>
     </div>
   </div>
-  <div class="col-md col-6">
-    <div class="stat-card purple animate-in animate-in-delay-1">
-      <i class="bi bi-calendar-check stat-icon"></i>
-      <div class="stat-value"><%= stats.osHoje || 0 %></div>
-      <div class="stat-label">OS Hoje</div>
+  <div class="kpi">
+    <div class="kpi-icon purple"><i class="bi bi-calendar-check"></i></div>
+    <div>
+      <div class="kpi-val"><%= stats.osHoje || 0 %></div>
+      <div class="kpi-label">Entradas Hoje</div>
     </div>
   </div>
-  <div class="col-md col-6">
-    <div class="stat-card green animate-in animate-in-delay-2">
-      <i class="bi bi-currency-dollar stat-icon"></i>
-      <div class="stat-value">R$ <%= Number(stats.faturamentoHoje || 0).toFixed(2) %></div>
-      <div class="stat-label">Faturamento Hoje</div>
+  <div class="kpi">
+    <div class="kpi-icon green"><i class="bi bi-currency-dollar"></i></div>
+    <div>
+      <div class="kpi-val">R$ <%= Number(stats.faturamentoHoje || 0).toFixed(2) %></div>
+      <div class="kpi-label">Faturamento Hoje</div>
     </div>
   </div>
-  <div class="col-md col-6">
-    <div class="stat-card orange animate-in animate-in-delay-3">
-      <i class="bi bi-exclamation-triangle stat-icon"></i>
-      <div class="stat-value"><%= stats.estoqueBaixo || 0 %></div>
-      <div class="stat-label">Estoque Baixo</div>
+  <div class="kpi">
+    <div class="kpi-icon green"><i class="bi bi-graph-up-arrow"></i></div>
+    <div>
+      <div class="kpi-val">R$ <%= Number(stats.faturamentoMes || 0).toFixed(2) %></div>
+      <div class="kpi-label">Faturamento Mês</div>
     </div>
   </div>
-  <div class="col-md col-6">
-    <div class="stat-card cyan animate-in animate-in-delay-4">
-      <i class="bi bi-people stat-icon"></i>
-      <div class="stat-value"><%= stats.totalClientes || 0 %></div>
-      <div class="stat-label">Clientes</div>
+  <div class="kpi">
+    <div class="kpi-icon cyan"><i class="bi bi-check2-circle"></i></div>
+    <div>
+      <div class="kpi-val"><%= stats.osEntregues || 0 %></div>
+      <div class="kpi-label">Entregas no Mês</div>
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-icon purple"><i class="bi bi-bullseye"></i></div>
+    <div>
+      <div class="kpi-val">R$ <%= Number(stats.ticketMedio || 0).toFixed(2) %></div>
+      <div class="kpi-label">Ticket Médio</div>
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-icon orange"><i class="bi bi-exclamation-triangle"></i></div>
+    <div>
+      <div class="kpi-val"><%= stats.estoqueBaixo || 0 %></div>
+      <div class="kpi-label">Estoque Baixo</div>
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-icon cyan"><i class="bi bi-people"></i></div>
+    <div>
+      <div class="kpi-val"><%= stats.totalClientes || 0 %></div>
+      <div class="kpi-label">Clientes</div>
     </div>
   </div>
 </div>
 
-<div class="row g-3 mb-4">
-  <div class="col-md-4 col-6">
-    <div class="stat-card green animate-in animate-in-delay-2">
-      <i class="bi bi-graph-up-arrow stat-icon"></i>
-      <div class="stat-value">R$ <%= Number(stats.faturamentoMes || 0).toFixed(2) %></div>
-      <div class="stat-label">Faturamento do Mês</div>
+<!-- Charts Row 1: Faturamento 7d + OS por Status -->
+<div class="chart-grid">
+  <div class="chart-card">
+    <div class="chart-title"><i class="bi bi-bar-chart-fill"></i> Faturamento - Últimos 7 dias</div>
+    <% if (c.faturamento7d && c.faturamento7d.length) {
+      const maxVal = Math.max(...c.faturamento7d.map(d => Number(d.total)), 1);
+      const dias = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+    %>
+    <div class="bar-chart">
+      <% c.faturamento7d.forEach(d => {
+        const pct = (Number(d.total) / maxVal * 100);
+        const dt = new Date(d.dia);
+        const label = dias[dt.getUTCDay()];
+        const val = Number(d.total);
+      %>
+      <div class="bar-col">
+        <div class="bar-value"><%= val >= 1000 ? (val/1000).toFixed(1)+'k' : val.toFixed(0) %></div>
+        <div class="bar" style="height:<%= Math.max(pct, 3) %>%"></div>
+        <div class="bar-label"><%= label %></div>
+      </div>
+      <% }) %>
     </div>
+    <% } else { %>
+    <div class="text-center text-muted py-5"><i class="bi bi-bar-chart"></i> Sem dados</div>
+    <% } %>
   </div>
-  <div class="col-md-4 col-6">
-    <div class="stat-card purple animate-in animate-in-delay-3">
-      <i class="bi bi-check2-circle stat-icon"></i>
-      <div class="stat-value"><%= stats.osEntregues || 0 %></div>
-      <div class="stat-label">OS Entregues (Mês)</div>
+
+  <div class="chart-card">
+    <div class="chart-title"><i class="bi bi-pie-chart-fill"></i> OS por Status</div>
+    <% if (c.osPorStatus && c.osPorStatus.length) {
+      const totalOS = c.osPorStatus.reduce((s, r) => s + Number(r.total), 0);
+      let offset = 0;
+      const segments = c.osPorStatus.map(r => {
+        const pct = Number(r.total) / totalOS * 100;
+        const seg = { status: r.status, total: Number(r.total), pct, offset, color: statusColors[r.status] || '#666' };
+        offset += pct;
+        return seg;
+      });
+      const gradParts = segments.map(s => `${s.color} ${s.offset}% ${s.offset + s.pct}%`).join(', ');
+    %>
+    <div class="donut-wrap">
+      <div style="width:120px;height:120px;border-radius:50%;background:conic-gradient(<%= gradParts %>);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <div style="width:70px;height:70px;border-radius:50%;background:var(--bg-card);display:flex;align-items:center;justify-content:center;flex-direction:column">
+          <div style="font-size:1.2rem;font-weight:800;color:var(--text-heading)"><%= totalOS %></div>
+          <div style="font-size:0.55rem;color:var(--text-muted);text-transform:uppercase">Total</div>
+        </div>
+      </div>
+      <div class="donut-legend">
+        <% segments.forEach(s => { %>
+        <div class="donut-item">
+          <div class="donut-dot" style="background:<%= s.color %>"></div>
+          <span><%= statusLabels[s.status] || s.status %></span>
+          <span class="donut-item-val"><%= s.total %></span>
+        </div>
+        <% }) %>
+      </div>
     </div>
-  </div>
-  <div class="col-md-4 col-6">
-    <div class="stat-card blue animate-in animate-in-delay-4">
-      <i class="bi bi-bullseye stat-icon"></i>
-      <div class="stat-value">R$ <%= Number(stats.ticketMedio || 0).toFixed(2) %></div>
-      <div class="stat-label">Ticket Médio</div>
-    </div>
+    <% } else { %>
+    <div class="text-center text-muted py-5"><i class="bi bi-pie-chart"></i> Sem dados</div>
+    <% } %>
   </div>
 </div>
 
-<% if (typeof osAtrasadas !== 'undefined' && osAtrasadas.length) { %>
-<div class="card mb-3" style="border-left:3px solid var(--danger, #dc3545)">
-  <div class="card-header py-2 d-flex align-items-center gap-2">
-    <i class="bi bi-exclamation-triangle-fill" style="color:var(--danger, #dc3545)"></i>
-    <strong style="font-size:0.9rem">OS Atrasadas</strong>
-    <span class="badge bg-danger ms-auto"><%= osAtrasadas.length %></span>
+<!-- Charts Row 2: Top Marcas + Formas de Pagamento -->
+<div class="chart-grid-half">
+  <div class="chart-card">
+    <div class="chart-title"><i class="bi bi-phone"></i> Top Marcas Atendidas</div>
+    <% if (c.topServicos && c.topServicos.length) {
+      const maxS = Math.max(...c.topServicos.map(s => Number(s.total)), 1);
+    %>
+    <ul class="rank-list">
+      <% c.topServicos.forEach((s, i) => { %>
+      <li class="rank-item">
+        <div class="rank-num"><%= i+1 %></div>
+        <span style="min-width:80px;font-weight:600;color:var(--text-heading);font-size:0.8rem"><%= s.aparelho_marca %></span>
+        <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:<%= (Number(s.total)/maxS*100) %>%"></div></div>
+        <span class="rank-val"><%= s.total %></span>
+      </li>
+      <% }) %>
+    </ul>
+    <% } else { %>
+    <div class="text-center text-muted py-4">Sem dados</div>
+    <% } %>
   </div>
-  <div class="list-group list-group-flush">
-    <% osAtrasadas.forEach(o => { %>
-    <a href="/ordens/<%= o.id %>" class="list-group-item list-group-item-action py-2" style="background:var(--bg-card);border-color:var(--border)">
-      <strong class="text-success"><%= o.numero %></strong>
-      <span class="ms-2"><%= o.cliente_nome %></span>
-      <span class="text-muted ms-2"><%= o.aparelho_marca %> <%= o.aparelho_modelo %></span>
-      <small class="text-danger float-end">Prev: <%= new Date(o.data_previsao).toLocaleDateString('pt-BR') %></small>
-    </a>
+
+  <div class="chart-card">
+    <div class="chart-title"><i class="bi bi-credit-card"></i> Formas de Pagamento</div>
+    <% if (c.formasPgto && c.formasPgto.length) { %>
+    <div class="pgto-list">
+      <% c.formasPgto.forEach(p => {
+        const iconClass = p.forma_pagamento === 'Pix' ? 'pix' : p.forma_pagamento === 'Dinheiro' ? 'din' : p.forma_pagamento.includes('Débito') ? 'deb' : 'cred';
+        const icon = p.forma_pagamento === 'Pix' ? 'bi-qr-code' : p.forma_pagamento === 'Dinheiro' ? 'bi-cash' : 'bi-credit-card';
+      %>
+      <div class="pgto-item">
+        <div class="pgto-icon <%= iconClass %>"><i class="bi <%= icon %>"></i></div>
+        <div class="pgto-info">
+          <div class="pgto-name"><%= p.forma_pagamento %></div>
+          <div class="pgto-count"><%= p.total %> pagamento<%= Number(p.total) > 1 ? 's' : '' %></div>
+        </div>
+        <div class="pgto-val">R$ <%= Number(p.soma).toFixed(2) %></div>
+      </div>
+      <% }) %>
+    </div>
+    <% } else { %>
+    <div class="text-center text-muted py-4">Sem dados</div>
+    <% } %>
+  </div>
+</div>
+
+<!-- OS Mensal Chart -->
+<% if (c.osMensal && c.osMensal.length > 1) { %>
+<div class="chart-card mb-3">
+  <div class="chart-title"><i class="bi bi-calendar-range"></i> Evolução Mensal</div>
+  <% const maxM = Math.max(...c.osMensal.map(m => Number(m.total)), 1);
+     const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  %>
+  <div class="bar-chart" style="height:140px">
+    <% c.osMensal.forEach(m => {
+      const pct = Number(m.total) / maxM * 100;
+      const dt = new Date(m.mes);
+      const label = meses[dt.getUTCMonth()];
+    %>
+    <div class="bar-col">
+      <div class="bar-value"><%= Number(m.total) %> OS</div>
+      <div class="bar" style="height:<%= Math.max(pct, 3) %>%;background:linear-gradient(180deg, var(--blue) 0%, rgba(68,138,255,0.3) 100%)"></div>
+      <div class="bar-label"><%= label %></div>
+    </div>
     <% }) %>
   </div>
 </div>
 <% } %>
 
-<% if (typeof osProntas !== 'undefined' && osProntas.length) { %>
-<div class="card mb-3" style="border-left:3px solid var(--accent)">
-  <div class="card-header py-2 d-flex align-items-center gap-2">
-    <i class="bi bi-check-circle-fill" style="color:var(--accent)"></i>
-    <strong style="font-size:0.9rem">Prontas p/ Entrega</strong>
-    <span class="badge bg-success ms-auto"><%= osProntas.length %></span>
+<!-- Alerts: Atrasadas + Prontas -->
+<% if ((typeof osAtrasadas !== 'undefined' && osAtrasadas.length) || (typeof osProntas !== 'undefined' && osProntas.length)) { %>
+<div class="alert-cards">
+  <% if (osAtrasadas.length) { %>
+  <div class="alert-card">
+    <div class="alert-card-head" style="color:var(--danger)">
+      <i class="bi bi-exclamation-triangle-fill"></i> OS Atrasadas
+      <span class="badge bg-danger"><%= osAtrasadas.length %></span>
+    </div>
+    <% osAtrasadas.forEach(o => { %>
+    <a href="/ordens/<%= o.id %>" class="alert-item">
+      <span class="os-num"><%= o.numero %></span>
+      <span class="os-info"><%= o.cliente_nome %> &middot; <%= o.aparelho_marca %> <%= o.aparelho_modelo %></span>
+      <small class="text-danger"><%= new Date(o.data_previsao).toLocaleDateString('pt-BR') %></small>
+    </a>
+    <% }) %>
   </div>
-  <div class="list-group list-group-flush">
+  <% } %>
+  <% if (osProntas.length) { %>
+  <div class="alert-card">
+    <div class="alert-card-head" style="color:var(--accent)">
+      <i class="bi bi-check-circle-fill"></i> Prontas p/ Entrega
+      <span class="badge bg-success"><%= osProntas.length %></span>
+    </div>
     <% osProntas.forEach(o => { %>
-    <a href="/ordens/<%= o.id %>" class="list-group-item list-group-item-action py-2" style="background:var(--bg-card);border-color:var(--border)">
-      <strong class="text-success"><%= o.numero %></strong>
-      <span class="ms-2"><%= o.cliente_nome %></span>
-      <span class="text-muted ms-2"><%= o.aparelho_marca %> <%= o.aparelho_modelo %></span>
+    <a href="/ordens/<%= o.id %>" class="alert-item">
+      <span class="os-num"><%= o.numero %></span>
+      <span class="os-info"><%= o.cliente_nome %> &middot; <%= o.aparelho_marca %> <%= o.aparelho_modelo %></span>
       <% if (o.telefone) { const n=o.telefone.replace(/\D/g,''); const w=n.length<=11?'55'+n:n; %>
-      <span class="float-end"><a href="https://wa.me/<%= w %>" target="_blank" style="color:#25d366"><i class="bi bi-whatsapp"></i> Avisar</a></span>
+      <a href="https://wa.me/<%= w %>" target="_blank" style="color:#25d366;font-size:0.85rem"><i class="bi bi-whatsapp"></i></a>
       <% } %>
     </a>
     <% }) %>
   </div>
+  <% } %>
 </div>
 <% } %>
 
-<div class="card">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <span><i class="bi bi-clock-history text-success me-2"></i>Últimas Ordens de Serviço</span>
-    <a href="/ordens/nova" class="btn btn-sm btn-success"><i class="bi bi-plus me-1"></i>Nova OS</a>
+<!-- Últimas OS -->
+<div class="chart-card" style="padding:0;min-height:auto">
+  <div class="chart-title" style="padding:14px 18px 0;margin-bottom:8px">
+    <i class="bi bi-clock-history"></i> Últimas Ordens de Serviço
+    <a href="/ordens/nova" class="btn btn-sm btn-success ms-auto" style="font-size:0.72rem"><i class="bi bi-plus"></i> Nova OS</a>
   </div>
   <div class="table-responsive">
-    <table class="table table-hover mb-0">
+    <table class="table table-hover recent-table mb-0">
       <thead><tr><th>Número</th><th>Cliente</th><th>Aparelho</th><th>Status</th><th>Valor</th><th>Data</th></tr></thead>
       <tbody>
         <% ultimasOS.forEach(os => { %>
-        <tr onclick="location.href='/ordens/<%= os.id %>'">
+        <tr onclick="location.href='/ordens/<%= os.id %>'" style="cursor:pointer">
           <td><span class="text-success fw-bold"><%= os.numero %></span></td>
           <td><%= os.cliente_nome || '-' %></td>
           <td><%= os.aparelho_marca %> <%= os.aparelho_modelo %></td>
-          <td><span class="badge bg-<%= os.status==='entregue'?'success':os.status==='cancelada'?'danger':os.status==='pronto'?'info':'warning' %>"><%= os.status %></span></td>
+          <td>
+            <% const sc = {aberta:'warning',aguardando_peca:'info',em_reparo:'primary',pronto:'success',entregue:'success',cancelada:'danger'}; %>
+            <span class="badge bg-<%= sc[os.status]||'secondary' %>" style="font-size:0.65rem"><%= statusLabels[os.status]||os.status %></span>
+          </td>
           <td class="fw-semibold">R$ <%= Number(os.valor_total||0).toFixed(2) %></td>
-          <td class="text-muted"><%= new Date(os.criado_em).toLocaleDateString('pt-BR') %></td>
+          <td class="text-muted" style="font-size:0.75rem"><%= new Date(os.criado_em).toLocaleDateString('pt-BR') %></td>
         </tr>
         <% }) %>
         <% if (!ultimasOS.length) { %>
-        <tr><td colspan="6">
-          <div class="empty-state">
-            <i class="bi bi-inbox"></i>
-            <div>Nenhuma OS registrada ainda</div>
-          </div>
-        </td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4"><i class="bi bi-inbox" style="font-size:1.5rem"></i><br>Nenhuma OS registrada</td></tr>
         <% } %>
       </tbody>
     </table>
   </div>
 </div>
+
 <%- include('../partials/footer') %>
